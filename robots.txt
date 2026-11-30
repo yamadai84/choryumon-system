@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /tournament/mc/
+Disallow: /tournament/admin/

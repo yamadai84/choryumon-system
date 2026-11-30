@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳龍門 エントリーフォーム</title>
+<link rel="icon" href="../../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<header class="site-head kv small">
+  <a class="logo" href="../"><img src="../../assets/img/logo_wht.png" alt="跳龍門"></a>
+</header>
+
+<main class="wrap" id="app"><div class="loading">読み込み中…</div></main>
+
+<footer class="foot"><a href="../">エントリートップへ戻る</a></footer>
+
+<script src="../../assets/config.js"></script>
+<script src="../../assets/app.js"></script>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var esc = CR.esc;
+  var id = CR.param('e');
+  var info, timer, offset = 0;
+
+  function now() { return Date.now() + offset; }
+
+  function stateNow(ev) {
+    var t = now();
+    if (ev.date && t >= new Date(ev.date).getTime() + 86400000) return 'ended';
+    if (!ev.start || t < new Date(ev.start).getTime()) return 'soon';
+    if (ev.end && t >= new Date(ev.end).getTime()) return 'closed';
+    return 'open';
+  }
+
+  async function load() {
+    try {
+      info = await CR.get({ action: 'event', e: id });
+      offset = new Date(info.now).getTime() - Date.now();
+    } catch (e) {
+      app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div><p class="center"><a href="../">エントリートップへ</a></p>';
+      return;
+    }
+    render();
+  }
+
+  function head(ev) {
+    return '<h1 class="page-title">' + esc(ev.title) + '<small>エントリー STEP 1　エントリーフォーム</small></h1>';
+  }
+
+  function render() {
+    var ev = info.event;
+    document.title = ev.title + ' エントリーフォーム';
+    CR.setRegion(ev);
+    clearInterval(timer);
+    var st = stateNow(ev);
+    if (st !== 'open') {
+      var msg = st === 'soon'
+        ? '<p style="margin:0 0 6px">エントリー受付開始まで、しばらくお待ちください。</p><p class="ev-vol" style="margin:0">' + esc(ev.startLabel) + ' 受付開始</p><p class="small muted" id="cd" style="margin:6px 0 0"></p><p class="small muted" style="margin:8px 0 0">開始時刻になると自動でフォームが開きます。</p>'
+        : '<p style="margin:0">エントリー受付は終了しました。</p>';
+      app.innerHTML = head(ev) + '<div class="card center">' + msg + '</div>' +
+        '<p class="center" style="margin-top:20px"><a class="btn line sm" href="../list/?e=' + encodeURIComponent(ev.id) + '">エントリー確認リスト</a></p>';
+      if (st === 'soon') {
+        timer = setInterval(function () {
+          var left = new Date(ev.start).getTime() - now();
+          if (left <= 0) { clearInterval(timer); load(); return; }
+          var el = document.getElementById('cd');
+          if (!el) return;
+          var d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24, m = Math.floor(left / 60000) % 60, s = Math.floor(left / 1000) % 60;
+          el.textContent = 'あと ' + (d ? d + '日 ' : '') + h + '時間 ' + m + '分 ' + s + '秒';
+        }, 1000);
+      }
+      return;
+    }
+    renderForm(ev);
+    // 受付終了時刻になったら閉じる
+    timer = setInterval(function () { if (stateNow(ev) !== 'open' && !document.getElementById('done')) render(); }, 15000);
+  }
+
+  /** キャンセル待ちの案内（フォームの一番上） */
+  function waitInfo(ev) {
+    var tot = CR.totalStatus(ev, ev.counts);
+    var caps = [], fulls = [];
+    if (tot.cap) { caps.push('全部門の合計 ' + tot.cap + '名'); if (tot.full) fulls.push('全部門の合計'); }
+    ev.divs.forEach(function (d) {
+      var st = CR.divStatus(d, ev.counts && ev.counts[d.name]);
+      if (d.cap) { caps.push(d.name + ' ' + d.cap + '名'); if (st.full) fulls.push(d.name); }
+    });
+    var now = fulls.length
+      ? '<p class="wi-now">現在、' + esc(fulls.join('・')) + 'が定員に達しています。<br>これから送信すると「キャンセル待ち」での受付になります。</p>'
+      : '';
+    return '<div class="wait-info' + (fulls.length ? ' full' : '') + '">' +
+      '<h2>キャンセル待ちについて</h2>' + now +
+      '<ul>' +
+      (caps.length ? '<li>定員：' + esc(caps.join('／')) + '</li>' : '') +
+      '<li>定員を超えた場合は、フォームを送信した順（先着順）で「キャンセル待ち」での受付となります。</li>' +
+      '<li>キャンセル待ちの方は、<b>繰り上げのメールが届くまでお支払い（STEP 2）をお待ちください。</b></li>' +
+      '<li>出場者にキャンセルが出たら、キャンセル待ちの順番に繰り上がり、メールでお知らせします。</li>' +
+      '<li>今の状況は <a href="../list/?e=' + encodeURIComponent(ev.id) + '">エントリー確認リスト</a> で確認できます。</li>' +
+      '</ul></div>';
+  }
+
+  function choice(name, value, label, extra) {
+    return '<label class="choice"><input type="radio" name="' + name + '" value="' + esc(value) + '"><span>' + esc(label) + (extra || '') + '</span></label>';
+  }
+
+  function renderForm(ev) {
+    var divs = ev.divs.map(function (d) {
+      var s = CR.divStatus(d, ev.counts && ev.counts[d.name], ev, ev.counts);
+      var extra = (d.note ? '<span class="cnote">' + esc(d.note) + '</span>' : '') +
+        (s.full ? '<span class="cwait">定員に達しています。現在「キャンセル待ち」での受付となります</span>' : '');
+      return choice('div', d.name, d.name, extra);
+    }).join('');
+    var grades = info.grades.map(function (g) { return choice('grade', g, g); }).join('');
+    var escorts = info.escortChoices.map(function (g) { return choice('escort', g, g); }).join('');
+    app.innerHTML = head(ev) + waitInfo(ev) +
+      '<div class="card small pre" style="margin-bottom:16px">' + esc(info.formNote) + (ev.notice ? '\n\n' + esc(ev.notice) : '') + '</div>' +
+      '<form class="card" id="f" novalidate>' +
+      row('email', 'メールアドレス', '<input type="email" id="email" autocomplete="email" inputmode="email">', 'フォーム送信後、このアドレスに受付メールが届きます。') +
+      row('email2', 'メールアドレス（確認）', '<input type="email" id="email2" autocomplete="off" inputmode="email">') +
+      row('name', '氏名（漢字・フルネーム）', '<input type="text" id="name" autocomplete="name" placeholder="例：山田 太郎">') +
+      row('kana', '氏名（カタカナ・フルネーム）', '<input type="text" id="kana" placeholder="例：ヤマダ タロウ">') +
+      row('birth', '生年月日', '<input type="date" id="birth" min="1940-01-01" max="2025-12-31">') +
+      row('player', 'プレイヤーネーム', '<input type="text" id="player" maxlength="40">', '大文字・小文字や誤字・脱字には十分ご注意ください。トーナメント表にもこの表記で載ります。') +
+      row('playerYomi', 'プレイヤーネーム（ヨミ）', '<input type="text" id="playerYomi" maxlength="40">', 'カタカナでご入力ください。MCの読み上げに使います。') +
+      row('grade', '学年', '<div class="choices">' + grades + '</div>') +
+      row('team', '所属チーム', '<input type="text" id="team" maxlength="40">', '無所属の場合「なし」とご記入ください。') +
+      row('teamYomi', '所属チーム（ヨミ）', '<input type="text" id="teamYomi" maxlength="60">', 'カタカナでご入力ください。無所属の場合「なし」とご記入ください。') +
+      row('div', '出場部門', '<div class="choices">' + divs + '</div>') +
+      row('genre', '得意ジャンル', '<input type="text" id="genre" maxlength="60">', "例：FREE / lockin' / breakin' / girls など") +
+      (ev.escort ? '<div id="escortRow" hidden>' + row('escort', '引率の有無（高校生以下の選手のみ）', '<div class="choices">' + escorts + '</div>', '引率者は選手1名に対し1名となります。また、引率者は大学生以上の方に限定いたします。') + '</div>' : '') +
+      '<div id="formErr"></div>' +
+      '<button class="btn red" style="width:100%" id="sendBtn">送信してエントリーする</button>' +
+      '<p class="small muted center" style="margin:10px 0 0">送信後、STEP 2 の決済ページのご案内が表示されます。</p>' +
+      '</form>';
+
+    var f = document.getElementById('f');
+    f.addEventListener('change', function (e) {
+      if (e.target.name === 'grade' && document.getElementById('escortRow')) {
+        document.getElementById('escortRow').hidden = info.minorGrades.indexOf(e.target.value) < 0;
+      }
+    });
+    f.onsubmit = submit;
+  }
+
+  function row(key, label, input, help) {
+    return '<div class="form-row" data-k="' + key + '"><' + (/<input/.test(input) ? 'label for="' + key + '"' : 'div class="label"') + '>' + esc(label) + '<span class="req">必須</span></' + (/<input/.test(input) ? 'label' : 'div') + '>' +
+      (help ? '<p class="help">' + esc(help) + '</p>' : '') + input + '<div class="field-error"></div></div>';
+  }
+
+  function val(k) {
+    var el = document.getElementById(k);
+    if (el) return el.value.trim();
+    var r = document.querySelector('input[name="' + k + '"]:checked');
+    return r ? r.value : '';
+  }
+
+  function toKatakana(s) { if (/^\s*(なし|無所属)\s*$/.test(s)) return s.trim(); return s.replace(/[ぁ-ゖ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); }); }
+
+  async function submit(e) {
+    e.preventDefault();
+    var ev = info.event;
+    ['kana', 'playerYomi', 'teamYomi'].forEach(function (k) { var el = document.getElementById(k); el.value = toKatakana(el.value); });
+    var errs = {};
+    var keys = ['email', 'email2', 'name', 'kana', 'birth', 'player', 'playerYomi', 'grade', 'team', 'teamYomi', 'div', 'genre'];
+    keys.forEach(function (k) { if (!val(k)) errs[k] = '入力してください'; });
+    if (val('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email'))) errs.email = 'メールアドレスの形式を確認してください';
+    if (val('email') && val('email2') && val('email').toLowerCase() !== val('email2').toLowerCase()) errs.email2 = '上のメールアドレスと一致しません';
+    ['kana', 'playerYomi', 'teamYomi'].forEach(function (k) {
+      if (val(k) && !/^[ァ-ヶー・\s　0-9０-９A-Za-zＡ-Ｚａ-ｚ'’.\-&＆!！]+$/.test(val(k))) errs[k] = 'カタカナでご入力ください';
+    });
+    var minor = info.minorGrades.indexOf(val('grade')) >= 0;
+    if (ev.escort && minor && !val('escort')) errs.escort = '選んでください';
+    document.querySelectorAll('.form-row').forEach(function (r) { r.querySelector('.field-error').textContent = errs[r.dataset.k] || ''; });
+    var first = Object.keys(errs)[0];
+    var fe = document.getElementById('formErr');
+    if (first) {
+      fe.innerHTML = '<div class="alert err" style="margin-bottom:12px">入力内容を確認してください。</div>';
+      document.querySelector('[data-k="' + first + '"]').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    var btn = document.getElementById('sendBtn');
+    btn.disabled = true; btn.textContent = '送信中…';
+    fe.innerHTML = '';
+    var form = {};
+    ['email', 'name', 'kana', 'birth', 'player', 'playerYomi', 'grade', 'team', 'teamYomi', 'div', 'genre'].forEach(function (k) { form[k] = val(k); });
+    form.birth = form.birth.replace(/-/g, '/');
+    if (ev.escort && minor) form.escort = val('escort');
+    try {
+      var r = await CR.post({ action: 'submit', e: ev.id, form: form });
+      done(ev, form, r);
+    } catch (err) {
+      fe.innerHTML = '<div class="alert err" style="margin-bottom:12px">' + esc(err.message) + '</div>';
+      btn.disabled = false; btn.textContent = '送信してエントリーする';
+    }
+  }
+
+  function done(ev, form, r) {
+    clearInterval(timer);
+    var wait = r.kubun === 'キャンセル待ち';
+    var pay = r.payUrl
+      ? '<a class="btn red" href="' + esc(r.payUrl) + '" target="_blank" rel="noopener"><span class="step">STEP 2</span>エントリー費用決済へ進む</a>'
+      : '<a class="btn disabled"><span class="step">STEP 2</span>決済ページは準備中です</a><p class="small muted center" style="margin:6px 0 0">準備ができ次第エントリーページに掲載します。</p>';
+    app.innerHTML = head(ev) + '<div class="card done-box" id="done">' +
+      '<p style="margin:0">エントリー' + (r.revised ? '内容の修正' : '') + 'を受け付けました</p>' +
+      '<div class="no">No.' + esc(r.no) + '</div>' +
+      '<p style="margin:0 0 14px"><span class="badge ' + (wait ? 'wait' : 'in') + '">' + esc(form.div) + '　' + (wait ? 'キャンセル待ち' : '出場') + '</span></p>' +
+      '<p class="small" style="margin:0 0 18px">' + esc(form.player) + '（' + esc(form.team) + '）<br>' + esc(form.email) + ' に受付メールを送信しました。</p>' +
+      (r.mailError ? '<div class="alert warn" style="margin-bottom:16px;text-align:left">受付は完了していますが、メールの送信に失敗しました。メールアドレスに誤りがある場合は、もう一度フォームを送信してください。</div>' : '') +
+      (wait
+        ? '<div class="alert warn" style="text-align:left">定員に達しているため、現在「キャンセル待ち」での受付です。キャンセルによる繰り上げがある場合、事務局よりメールでお知らせします。<b>お知らせがあるまでお支払いは行わないでください。</b></div>'
+        : '<div style="text-align:left">' + (r.fee ? '<p class="small" style="margin:0 0 4px">エントリー費：' + esc(r.fee) + '</p>' : '') + (r.payDeadline ? '<p class="small" style="margin:0 0 10px">お支払い期限：' + esc(r.payDeadline) + '</p>' : '') + pay + '</div>') +
+      '<div class="btn-row" style="justify-content:center;margin-top:18px"><a class="btn line sm" href="../list/?e=' + encodeURIComponent(ev.id) + '">エントリー確認リスト</a><a class="btn line sm" href="../">エントリートップ</a></div>' +
+      '</div>';
+    window.scrollTo(0, 0);
+  }
+
+  if (!id) { app.innerHTML = '<div class="alert err">大会が指定されていません。</div><p class="center"><a href="../">エントリートップへ</a></p>'; return; }
+  load();
+})();
+</script>
+</body>
+</html>

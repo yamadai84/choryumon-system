@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳龍門 エントリー管理</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../assets/img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .ev-table td { cursor: pointer; }
+  .ev-table tr:hover td { background: #fbf8f1; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .filters select, .filters input[type=search] { width: auto; padding: 6px 8px; font-size: 14px; }
+  .filters input[type=search] { min-width: 180px; border: 1px solid #bdb5a5; border-radius: var(--radius); }
+  table.entries td { font-size: 13px; }
+  table.entries td .y { display: block; font-size: 11px; color: var(--mute); }
+  table.entries select { width: auto; padding: 3px 6px; font-size: 13px; }
+  table.entries input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--ok); }
+  .div-row { display: grid; grid-template-columns: 1.2fr 80px 2fr 36px; gap: 6px; margin-bottom: 6px; }
+  .div-row input { padding: 8px 9px; font-size: 14px; }
+  .div-row button { border: 1px solid var(--line); background: #fff; border-radius: var(--radius); cursor: pointer; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .counts .s { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px; font-size: 14px; }
+  .counts .s b { font-size: 20px; font-family: var(--serif); }
+  .url-list .copy-line { margin-bottom: 4px; }
+  .url-list p { margin: 14px 0 4px; font-weight: 700; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="admin-bar"><span class="title">跳龍門 エントリー管理</span><a href="../tournament/admin/" class="small">トーナメント管理へ</a><button class="btn xs line" id="logout">ログアウト</button></div>
+<main class="wrap wide" id="app"><div class="loading">読み込み中…</div></main>
+
+<dialog id="dlg"><div class="dlg-head"><span id="dlgTitle"></span><button type="button" onclick="this.closest('dialog').close()">×</button></div><div class="dlg-body" id="dlgBody"></div><div class="dlg-foot" id="dlgFoot"></div></dialog>
+
+<script src="../assets/config.js"></script>
+<script src="../assets/app.js"></script>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var esc = CR.esc;
+  var init = null, cur = null, tab = CR.param('tab') || 'entries';
+  var filt = { div: '', kubun: '', q: '', showOff: false };
+  var areaFilter = '';
+  try { areaFilter = localStorage.getItem('cr-admin-area') || ''; } catch (e) {}
+  document.getElementById('logout').onclick = function () { CR.setPw(''); location.href = location.pathname; };
+
+  function base() { return CR.root(); }
+
+  function toLocalInput(iso) {
+    if (!iso) return '';
+    var d = new Date(iso), p = function (n) { return ('0' + n).slice(-2); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function toDateInput(iso) { return iso ? toLocalInput(iso).slice(0, 10) : ''; }
+  function fromLocalInput(v) { return v ? v.replace('T', ' ').replace(/-/g, '/') : ''; }
+
+  async function loadInit() {
+    init = await CR.adminPost({ action: 'adminInit' });
+  }
+
+  /* ───── 大会一覧 ───── */
+  function renderList() {
+    history.replaceState(null, '', location.pathname);
+    cur = null;
+    var evs = init.events.filter(function (e) { return !areaFilter || e.area === areaFilter; });
+    app.innerHTML = '<div class="btn-row" style="margin-bottom:14px">' +
+      '<select id="area" style="width:auto"><option value="">すべてのエリア</option>' + init.areas.map(function (a) { return '<option' + (a === areaFilter ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select>' +
+      '<button class="btn sm red" id="new">＋ 新しい回を作る</button>' +
+      '<a class="btn sm line" href="' + esc(init.sheetUrl) + '" target="_blank" rel="noopener">管理スプレッドシートを開く</a>' +
+      '<button class="btn sm line" id="publish">スプシの設定をサイトに反映</button>' +
+      '<span class="small muted">最終反映：' + (init.publishedAt ? CR.fmtDateTime(init.publishedAt) : '—') + '</span></div>' +
+      (evs.length ? '<div class="table-wrap"><table class="list ev-table"><thead><tr><th>大会</th><th>開催日</th><th>受付期間</th><th>状態</th><th>エントリー</th><th>決済URL</th></tr></thead><tbody>' +
+        evs.map(function (e) {
+          var tt = CR.totalStatus(e, e.counts);
+          var cnt = (tt.cap ? '合計 ' + tt.entry + '/' + tt.cap + (tt.wait ? '＋待' + tt.wait : '') + '<br>' : '') + e.divs.map(function (d) { var c = (e.counts || {})[d.name] || { entry: 0, wait: 0 }; return esc(d.name) + ' ' + c.entry + (d.cap ? '/' + d.cap : '') + (c.wait ? '＋待' + c.wait : ''); }).join('<br>');
+          return '<tr data-id="' + esc(e.id) + '"><td><b>VOL.' + esc(e.vol) + '｜' + esc(e.area) + '</b>' + (e.public ? (e.reflected ? '' : ' <span class="badge wait">未反映</span>') : ' <span class="badge off">非公開</span>') + '<br><span class="small muted">' + esc(e.id) + '</span></td>' +
+            '<td class="nowrap">' + esc(e.dateLabel) + '</td><td class="small">' + esc(e.startLabel) + '<br>〜 ' + esc(e.endLabel) + '</td>' +
+            '<td><span class="badge ' + e.state + '">' + CR.STATE_LABEL[e.state] + '</span></td><td class="small nowrap">' + cnt + '</td><td>' + (e.payUrl ? '<span class="badge in">設定済</span>' : '<span class="badge wait">未設定</span>') + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+        : '<div class="card center muted">まだ大会がありません。「新しい回を作る」から作成してください。</div>');
+    app.querySelector('#area').onchange = function () { areaFilter = this.value; try { localStorage.setItem('cr-admin-area', areaFilter); } catch (e) {} renderList(); };
+    app.querySelector('#new').onclick = function () { renderEventForm(null); };
+    app.querySelector('#publish').onclick = async function () {
+      this.disabled = true;
+      try { var r = await CR.adminPost({ action: 'publish' }); CR.toast(r.count + '大会をサイトに反映しました'); await loadInit(); renderList(); } catch (e) { CR.toast(e.message, true); this.disabled = false; }
+    };
+    app.querySelectorAll('tr[data-id]').forEach(function (tr) { tr.onclick = function () { openEvent(tr.dataset.id); }; });
+  }
+
+  /* ───── 大会設定フォーム ───── */
+  function renderEventForm(ev, host) {
+    var isNew = !ev;
+    var src = ev || { public: false, vol: '', area: areaFilter || init.areas[0], totalCap: 32, divs: [{ name: 'OPEN', cap: 0, note: '' }, { name: 'チャレンジ', cap: 0, note: '' }], escort: true, fee: '¥2,500（決済手数料込）' };
+    var perDiv = !src.totalCap && (src.divs || []).some(function (d) { return d.cap; });
+    var target = host || app;
+    var copyOpts = isNew ? '<div class="form-row"><label>前の回からコピー（任意）</label><select id="copyFrom"><option value="">コピーしない</option>' +
+      init.events.map(function (e) { return '<option value="' + esc(e.id) + '">VOL.' + esc(e.vol) + '｜' + esc(e.area) + '</option>'; }).join('') + '</select><p class="help">会場・部門と定員・エントリー費・引率・お知らせを写します（日付・決済URLは写しません）。</p></div>' : '';
+    target.innerHTML = (isNew ? '<p><a href="#" id="back">← 大会一覧</a></p><h1 class="page-title">新しい回を作る</h1>' : '') +
+      '<form class="card" id="evf">' + copyOpts +
+      '<div class="grid2"><div class="form-row"><label>VOL<span class="req">必須</span></label><input type="number" id="vol" min="1" value="' + esc(src.vol) + '" placeholder="21"></div>' +
+      '<div class="form-row"><label>エリア<span class="req">必須</span></label><select id="area">' + init.areas.map(function (a) { return '<option' + (a === src.area ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div class="grid2"><div class="form-row"><label>開催日</label><input type="date" id="date" value="' + toDateInput(src.date) + '"><p class="help">開催日の翌日0時でエントリー確認リストが非表示になります。</p></div>' +
+      '<div class="form-row"><label>会場</label><input type="text" id="venue" value="' + esc(src.venue || '') + '"></div></div>' +
+      '<div class="grid2"><div class="form-row"><label>受付開始<span class="req">必須</span></label><input type="datetime-local" id="start" value="' + toLocalInput(src.start) + '"></div>' +
+      '<div class="form-row"><label>受付終了<span class="req">必須</span></label><input type="datetime-local" id="end" value="' + toLocalInput(src.end) + '"><p class="help">この時刻になるとフォームが自動で閉じます（例：12/30 0:00）。</p></div></div>' +
+      '<div class="form-row"><div class="label">定員の決め方<span class="req">必須</span></div><div class="choices">' +
+      '<label class="choice"><input type="radio" name="capMode" value="total"' + (perDiv ? '' : ' checked') + '><span>全部門の合計で決める　<input type="number" id="totalCap" min="1" value="' + (src.totalCap || 32) + '" style="width:90px;display:inline-block;padding:4px 8px;font-size:15px"> 名<span class="cnote">例：両部門あわせて32名。超えた分は部門に関係なく受付順でキャンセル待ち。</span></span></label>' +
+      '<label class="choice"><input type="radio" name="capMode" value="div"' + (perDiv ? ' checked' : '') + '><span>部門ごとに決める<span class="cnote">下の各部門に定員を入れる（例：OPEN 24名・チャレンジ 8名）。</span></span></label></div></div>' +
+      '<div class="form-row"><div class="label">部門<span class="req">必須</span></div><p class="help" id="divHelp"></p><div id="divs"></div><button type="button" class="btn xs line" id="addDiv">＋ 部門を追加</button></div>' +
+      '<div class="form-row"><label>決済ページURL（STEP 2）</label><input type="url" id="payUrl" value="' + esc(src.payUrl || '') + '" placeholder="https://livepocket.jp/e/xxxxx"><p class="help">未入力の間は「エントリー費用決済（準備中）」と表示されます。</p></div>' +
+      '<div class="grid2"><div class="form-row"><label>エントリー費</label><input type="text" id="fee" value="' + esc(src.fee || '') + '"></div>' +
+      '<div class="form-row"><label>お支払い期限</label><input type="text" id="payDeadline" value="' + esc(src.payDeadline || '') + '" placeholder="2026/12/30 23:59"></div></div>' +
+      '<div class="form-row"><div class="label">引率（高校生以下）</div><div class="btn-row"><label class="choice"><input type="radio" name="escort" value="1"' + (src.escort !== false ? ' checked' : '') + '>この回は引率可（フォームに引率の有無を出す）</label><label class="choice"><input type="radio" name="escort" value="0"' + (src.escort === false ? ' checked' : '') + '>引率不可</label></div></div>' +
+      '<div class="form-row"><label>お知らせ（エントリーページ・フォームに表示）</label><textarea id="notice">' + esc(src.notice || '') + '</textarea></div>' +
+      '<div class="form-row"><label class="choice" style="display:inline-flex"><input type="checkbox" id="public"' + (src.public ? ' checked' : '') + '><span><b>エントリーページに掲載する</b><span class="cnote">オフのままだと公開ページには出ません（準備中の回など）。</span></span></label></div>' +
+      '<div id="evErr"></div><button class="btn red" style="width:100%">' + (isNew ? 'この内容で作成' : '保存してサイトに反映') + '</button></form>';
+
+    var divBox = target.querySelector('#divs');
+    function divRow(d) {
+      var r = document.createElement('div');
+      r.className = 'div-row';
+      r.innerHTML = '<input type="text" class="dn" placeholder="部門名（例：OPEN）" value="' + esc(d.name || '') + '"><input type="number" class="dc" min="0" placeholder="定員" value="' + (d.cap || '') + '"><input type="text" class="dno" placeholder="補足（例：条件付き：…）" value="' + esc(d.note || '') + '"><button type="button" title="削除">×</button>';
+      r.querySelector('button').onclick = function () { r.remove(); };
+      divBox.appendChild(r);
+    }
+    (src.divs || []).forEach(divRow);
+    target.querySelector('#addDiv').onclick = function () { divRow({}); syncCap(); };
+    function syncCap() {
+      var mode = target.querySelector('input[name=capMode]:checked').value;
+      target.querySelector('#totalCap').disabled = mode !== 'total';
+      divBox.querySelectorAll('.dc').forEach(function (x) { x.hidden = mode === 'total'; });
+      divBox.querySelectorAll('.div-row').forEach(function (r) { r.style.gridTemplateColumns = mode === 'total' ? '1.2fr 2fr 36px' : ''; });
+      target.querySelector('#divHelp').textContent = mode === 'total' ? '部門名と補足（任意）を入れます。' : '部門ごとの定員を入れます。空欄の部門は上限なし。';
+    }
+    target.querySelectorAll('input[name=capMode]').forEach(function (r) { r.onchange = syncCap; });
+    syncCap();
+    var back = target.querySelector('#back');
+    if (back) back.onclick = function (e) { e.preventDefault(); renderList(); };
+    var cf = target.querySelector('#copyFrom');
+    if (cf) cf.onchange = function () {
+      var s = init.events.filter(function (e) { return e.id === cf.value; })[0];
+      if (!s) return;
+      target.querySelector('#venue').value = s.venue || '';
+      target.querySelector('#fee').value = s.fee || '';
+      target.querySelector('#notice').value = s.notice || '';
+      target.querySelector('input[name=escort][value="' + (s.escort ? 1 : 0) + '"]').checked = true;
+      divBox.innerHTML = ''; s.divs.forEach(divRow);
+      target.querySelector('input[name=capMode][value="' + (s.totalCap ? 'total' : 'div') + '"]').checked = true;
+      if (s.totalCap) target.querySelector('#totalCap').value = s.totalCap;
+      syncCap();
+      if (!target.querySelector('#vol').value) target.querySelector('#vol').value = Number(s.vol) + 1;
+      target.querySelector('#area').value = s.area;
+    };
+    target.querySelector('#evf').onsubmit = async function (e) {
+      e.preventDefault();
+      var q = function (id) { return target.querySelector('#' + id).value.trim(); };
+      var capMode = target.querySelector('input[name=capMode]:checked').value;
+      var divsText = Array.prototype.map.call(divBox.querySelectorAll('.div-row'), function (r) {
+        var n = r.querySelector('.dn').value.trim(), c = capMode === 'total' ? '' : r.querySelector('.dc').value.trim(), no = r.querySelector('.dno').value.trim();
+        return n ? n + (c ? '=' + c : '') + (no ? '|' + no : '') : '';
+      }).filter(String).join('\n');
+      var body = {
+        id: ev ? ev.id : '', vol: q('vol'), area: q('area'), date: q('date').replace(/-/g, '/'), venue: q('venue'),
+        start: fromLocalInput(q('start')), end: fromLocalInput(q('end')), divsText: divsText, totalCap: capMode === 'total' ? q('totalCap') : '', payUrl: q('payUrl'), fee: q('fee'),
+        payDeadline: q('payDeadline'), escort: target.querySelector('input[name=escort]:checked').value === '1', notice: q('notice'),
+        public: target.querySelector('#public').checked
+      };
+      var btn = this.querySelector('button:last-child');
+      btn.disabled = true;
+      try {
+        var r = await CR.adminPost({ action: 'saveEvent', event: body });
+        CR.toast('保存しました');
+        await loadInit();
+        openEvent(r.id, isNew ? 'urls' : 'settings');
+      } catch (err) {
+        target.querySelector('#evErr').innerHTML = '<div class="alert err" style="margin-bottom:12px">' + esc(err.message) + '</div>';
+        btn.disabled = false;
+      }
+    };
+  }
+
+  /* ───── 大会の詳細 ───── */
+  async function openEvent(id, t) {
+    if (t) tab = t;
+    app.innerHTML = '<div class="loading">読み込み中…</div>';
+    try { cur = await CR.adminPost({ action: 'entries', e: id }); } catch (e) { app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div>'; return; }
+    renderEvent();
+  }
+
+  function renderEvent() {
+    var ev = cur.event;
+    var info = init.events.filter(function (e) { return e.id === ev.id; })[0] || ev;
+    history.replaceState(null, '', '?e=' + encodeURIComponent(ev.id) + '&tab=' + tab);
+    app.innerHTML = '<p><a href="#" id="back">← 大会一覧</a></p>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;margin-bottom:10px"><h1>' + esc(ev.title) + '</h1><span class="badge ' + info.state + '">' + CR.STATE_LABEL[info.state] + '</span>' +
+      (ev.public ? '' : '<span class="badge off">非公開</span>') + '<span class="small muted">' + esc(ev.dateLabel) + '　受付 ' + esc(ev.startLabel) + ' 〜 ' + esc(ev.endLabel) + '</span></div>' +
+      '<div class="tabs"><button data-t="entries">エントリー一覧</button><button data-t="settings">大会の設定</button><button data-t="urls">URL・共有</button></div><div id="tabBody"></div>';
+    app.querySelector('#back').onclick = function (e) { e.preventDefault(); loadInit().then(renderList); };
+    app.querySelectorAll('.tabs button').forEach(function (b) {
+      if (b.dataset.t === tab) b.classList.add('on');
+      b.onclick = function () { tab = b.dataset.t; renderEvent(); };
+    });
+    var body = app.querySelector('#tabBody');
+    if (tab === 'settings') renderEventForm(cur.event, body);
+    else if (tab === 'urls') renderUrls(body);
+    else renderEntries(body);
+  }
+
+  function renderUrls(body) {
+    var ev = cur.event, b = base();
+    var line = function (label, url, note) {
+      return '<p>' + label + '</p>' + (note ? '<div class="small muted" style="margin:-2px 0 4px">' + note + '</div>' : '') +
+        '<div class="copy-line"><input type="text" readonly value="' + esc(url) + '"><button class="btn xs" data-copy="' + esc(url) + '">コピー</button><a class="btn xs line" target="_blank" href="' + esc(url) + '">開く</a></div>';
+    };
+    body.innerHTML = '<div class="card url-list">' +
+      line('エントリーページ（全大会）', b + 'entry/', 'エリアを絞るときは ?area=東京 のように付けます。') +
+      line('この回のエントリーフォーム', b + 'entry/form/?e=' + encodeURIComponent(ev.id)) +
+      line('この回のエントリー確認リスト', b + 'entry/list/?e=' + encodeURIComponent(ev.id)) +
+      line('トーナメント（選手・観客用）', b + 'tournament/?e=' + encodeURIComponent(ev.id)) +
+      line('トーナメント（MC用）', b + 'tournament/mc/?k=' + encodeURIComponent(ev.mcKey), 'パスワード不要。このURLを知っている人だけが開けます。MCさんにだけ共有してください。') +
+      line('トーナメント管理（パスワード必要）', b + 'tournament/admin/?e=' + encodeURIComponent(ev.id)) +
+      '</div>';
+    body.querySelectorAll('[data-copy]').forEach(function (x) { x.onclick = function () { CR.copy(x.dataset.copy); }; });
+  }
+
+  function renderEntries(body) {
+    var ev = cur.event;
+    var rows = cur.entries.slice().sort(function (a, b) { return (a.at || '').localeCompare(b.at || '') || a.row - b.row; });
+    var counts = cur.counts || {};
+    var promo = rows.filter(function (r) { return r.status === '有効' && r.kubun === '出場' && r.firstKubun === 'キャンセル待ち' && !r.notified; });
+    var shown = rows.filter(function (r) {
+      if (!filt.showOff && r.status !== '有効') return false;
+      if (filt.div && r.div !== filt.div) return false;
+      if (filt.kubun === 'paid' && !r.paid) return false;
+      if (filt.kubun === 'unpaid' && (r.paid || r.kubun !== '出場')) return false;
+      if (filt.kubun && filt.kubun !== 'paid' && filt.kubun !== 'unpaid' && r.kubun !== filt.kubun) return false;
+      if (filt.q) {
+        var s = [r.player, r.playerYomi, r.team, r.name, r.kana, r.email].join(' ').toLowerCase();
+        if (s.indexOf(filt.q.toLowerCase()) < 0) return false;
+      }
+      return true;
+    });
+    var divs = ev.divs.map(function (d) { return d.name; });
+    Object.keys(counts).forEach(function (k) { if (divs.indexOf(k) < 0) divs.push(k); });
+    var tt = CR.totalStatus(ev, counts);
+    body.innerHTML = '<div class="counts">' + (tt.cap ? '<div class="s">全部門の合計　<b>' + tt.entry + '</b> / ' + tt.cap + '名' + (tt.wait ? '　<span style="color:var(--warn)">待 ' + tt.wait + '</span>' : '') + '</div>' : '') + divs.map(function (n) {
+      var c = counts[n] || { entry: 0, wait: 0, cap: 0 };
+      var paid = rows.filter(function (r) { return r.div === n && r.status === '有効' && r.kubun === '出場' && r.paid; }).length;
+      return '<div class="s">' + esc(n) + '　<b>' + c.entry + '</b>' + (c.cap ? ' / ' + c.cap : '') + '名' + (c.wait ? '　<span style="color:var(--warn)">待 ' + c.wait + '</span>' : '') + '<br><span class="small muted">入金済 ' + paid + '名</span></div>';
+    }).join('') + '</div>' +
+      (promo.length ? '<div class="alert warn" style="margin-bottom:12px">キャンセル待ちから繰り上がった選手が <b>' + promo.length + '名</b> います：' + promo.map(function (r) { return esc(r.player); }).join('、') + '。一覧の「繰り上げ通知」から決済案内のメールを送れます。</div>' : '') +
+      '<div class="filters">' +
+      '<select id="fDiv"><option value="">全部門</option>' + divs.map(function (n) { return '<option' + (n === filt.div ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
+      '<select id="fK"><option value="">全区分</option>' + [['出場', '出場'], ['キャンセル待ち', 'キャンセル待ち'], ['paid', '入金済'], ['unpaid', '出場・未入金']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === filt.kubun ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<input type="search" id="fQ" placeholder="名前・所属・メールで検索" value="' + esc(filt.q) + '">' +
+      '<label class="small"><input type="checkbox" id="fOff"' + (filt.showOff ? ' checked' : '') + '> 取消・修正済も表示</label>' +
+      '<span style="margin-left:auto" class="btn-row"><button class="btn xs line" id="add">＋ 手動で追加</button><button class="btn xs line" id="csv">CSV</button><button class="btn xs line" id="rec">受付リストをシートに作成</button><a class="btn xs" href="../tournament/admin/?e=' + encodeURIComponent(ev.id) + '">トーナメントを作る</a><button class="btn xs line" id="reload">再読み込み</button></span></div>' +
+      '<div class="table-wrap"><table class="list entries"><thead><tr><th class="num">No</th><th>受付日時</th><th>部門</th><th>プレイヤーネーム</th><th>所属</th><th>学年</th><th>入金</th><th>区分</th><th>状態</th><th></th></tr></thead><tbody>' +
+      (shown.length ? shown.map(function (r) {
+        var off = r.status !== '有効';
+        var k = off ? '' : r.kubun === 'キャンセル待ち' ? '<span class="badge wait">待' + r.waitNo + '</span>' : '<span class="badge in">出場</span>';
+        var canNotify = !off && r.kubun === '出場' && r.firstKubun === 'キャンセル待ち';
+        return '<tr class="' + (off ? 'off' : r.kubun === 'キャンセル待ち' ? 'wait' : '') + '" data-id="' + esc(r.id) + '">' +
+          '<td class="num">' + esc(r.no) + '</td><td class="nowrap small">' + CR.fmtDateTime(r.at).replace(/^\d{4}\//, '') + '</td><td>' + esc(r.div) + '</td>' +
+          '<td><b class="pname">' + esc(r.player) + '</b><span class="y">' + esc(r.playerYomi) + '</span></td><td>' + esc(r.team) + '<span class="y">' + esc(r.teamYomi) + '</span></td>' +
+          '<td class="nowrap">' + esc(r.grade) + (r.escort ? '<span class="y">' + esc(r.escort.replace(/\s*\(.*$/, '')) + '</span>' : '') + '</td>' +
+          '<td class="center"><input type="checkbox" class="paid"' + (r.paid ? ' checked' : '') + (off ? ' disabled' : '') + '></td><td class="nowrap">' + k + '</td>' +
+          '<td><select class="st">' + ['有効', '取消', '修正済'].map(function (s) { return '<option' + (s === r.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></td>' +
+          '<td class="nowrap"><button class="btn xs line edit">詳細・編集</button>' +
+          (canNotify ? (r.notified ? ' <span class="small muted">通知済</span>' : ' <button class="btn xs red notify">繰り上げ通知</button>') : '') + '</td></tr>';
+      }).join('') : '<tr><td colspan="10" class="center muted">該当するエントリーはありません</td></tr>') +
+      '</tbody></table></div>' +
+      '<p class="small muted" style="margin-top:8px">スプレッドシートの「' + esc(cur.sheet) + '」タブを直接直しても反映されます。状態を「取消」にすると、次の順番のキャンセル待ちが自動で「出場」に繰り上がります。</p>';
+
+    body.querySelector('#fDiv').onchange = function () { filt.div = this.value; renderEntries(body); };
+    body.querySelector('#fK').onchange = function () { filt.kubun = this.value; renderEntries(body); };
+    body.querySelector('#fOff').onchange = function () { filt.showOff = this.checked; renderEntries(body); };
+    var fq = body.querySelector('#fQ');
+    fq.oninput = function () { filt.q = this.value; clearTimeout(fq._t); fq._t = setTimeout(function () { renderEntries(body); var n = body.querySelector('#fQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
+    body.querySelector('#reload').onclick = function () { openEvent(ev.id); };
+    body.querySelector('#csv').onclick = function () { downloadCsv(rows); };
+    body.querySelector('#add').onclick = function () { addDialog(); };
+    body.querySelector('#rec').onclick = async function () {
+      this.disabled = true;
+      try { var r = await CR.adminPost({ action: 'reception', e: ev.id }); CR.toast('スプレッドシートに「' + r.sheet + '」タブを作成しました'); } catch (e) { CR.toast(e.message, true); }
+      this.disabled = false;
+    };
+    body.querySelectorAll('tr[data-id]').forEach(function (tr) {
+      var id = tr.dataset.id;
+      var r = rows.filter(function (x) { return x.id === id; })[0];
+      tr.querySelector('.paid').onchange = function () { patch(id, { paid: this.checked }); };
+      tr.querySelector('.st').onchange = function () {
+        var v = this.value;
+        if (v === '取消' && !confirm(r.player + ' さんのエントリーを「取消」にします。よろしいですか？')) { this.value = r.status; return; }
+        patch(id, { status: v });
+      };
+      tr.querySelector('.edit').onclick = function () { editDialog(r); };
+      var n = tr.querySelector('.notify');
+      if (n) n.onclick = async function () {
+        if (!confirm(r.player + ' さん（' + r.email + '）に、繰り上げと決済案内のメールを送ります。')) return;
+        n.disabled = true;
+        try { cur = await CR.adminPost({ action: 'notify', e: ev.id, id: id }); CR.toast('メールを送信しました'); renderEntries(body); } catch (e) { CR.toast(e.message, true); n.disabled = false; }
+      };
+    });
+  }
+
+  async function patch(id, p) {
+    try {
+      cur = await CR.adminPost({ action: 'updateEntry', e: cur.event.id, id: id, patch: p });
+      CR.toast('更新しました');
+    } catch (e) { CR.toast(e.message, true); }
+    renderEntries(document.getElementById('tabBody'));
+  }
+
+  var FIELDS = [['player', 'プレイヤーネーム'], ['playerYomi', 'プレイヤーネーム（ヨミ）'], ['team', '所属チーム'], ['teamYomi', '所属チーム（ヨミ）'],
+    ['name', '氏名'], ['kana', '氏名（カナ）'], ['email', 'メールアドレス'], ['grade', '学年'], ['genre', '得意ジャンル'], ['escort', '引率'],
+    ['publicNote', '公開備考（確認リストに表示）'], ['memo', '管理メモ（公開されません）']];
+
+  function openDlg(title, html, foot) {
+    var d = document.getElementById('dlg');
+    document.getElementById('dlgTitle').textContent = title;
+    document.getElementById('dlgBody').innerHTML = html;
+    document.getElementById('dlgFoot').innerHTML = foot;
+    d.showModal();
+    return d;
+  }
+
+  function editDialog(r) {
+    var divOpts = cur.event.divs.map(function (d) { return '<option' + (d.name === r.div ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('');
+    var d = openDlg('No.' + r.no + '　' + r.player,
+      '<p class="small muted" style="margin-top:0">受付 ' + CR.fmtDateTime(r.at) + '　生年月日 ' + esc(r.birth) + (r.firstKubun ? '　受付時：' + esc(r.firstKubun) : '') + (r.notified ? '　繰り上げ通知 ' + CR.fmtDateTime(r.notified) : '') + '</p>' +
+      '<div class="form-row"><label>部門</label><select id="e_div">' + divOpts + '</select><p class="help">部門を変えると、変更先の部門での受付順で出場／キャンセル待ちが決まります。</p></div>' +
+      FIELDS.map(function (f) {
+        var tag = f[0] === 'memo' || f[0] === 'publicNote' ? '<textarea id="e_' + f[0] + '" style="min-height:60px">' + esc(r[f[0]]) + '</textarea>' : '<input type="text" id="e_' + f[0] + '" value="' + esc(r[f[0]]) + '">';
+        return '<div class="form-row"><label>' + f[1] + '</label>' + tag + '</div>';
+      }).join(''),
+      '<button class="btn sm line" onclick="this.closest(\'dialog\').close()">閉じる</button><button class="btn sm red" id="e_save">保存</button>');
+    d.querySelector('#e_save').onclick = async function () {
+      var p = { div: d.querySelector('#e_div').value };
+      FIELDS.forEach(function (f) { var v = d.querySelector('#e_' + f[0]).value; if (v !== r[f[0]]) p[f[0]] = v; });
+      this.disabled = true;
+      await patch(r.id, p);
+      d.close();
+    };
+  }
+
+  function addDialog() {
+    var divOpts = cur.event.divs.map(function (d) { return '<option>' + esc(d.name) + '</option>'; }).join('');
+    var d = openDlg('エントリーを手動で追加',
+      '<p class="small muted" style="margin-top:0">LINEで受け付けた方や当日エントリーなどを追加します。自動メールは送られません。受付順は「今」になります。</p>' +
+      '<div class="form-row"><label>部門</label><select id="a_div">' + divOpts + '</select></div>' +
+      [['player', 'プレイヤーネーム（必須）'], ['playerYomi', 'プレイヤーネーム（ヨミ）'], ['team', '所属チーム'], ['teamYomi', '所属チーム（ヨミ）'], ['name', '氏名'], ['kana', '氏名（カナ）'], ['grade', '学年'], ['email', 'メールアドレス']]
+        .map(function (f) { return '<div class="form-row"><label>' + f[1] + '</label><input type="text" id="a_' + f[0] + '"></div>'; }).join(''),
+      '<button class="btn sm line" onclick="this.closest(\'dialog\').close()">閉じる</button><button class="btn sm red" id="a_save">追加</button>');
+    d.querySelector('#a_save').onclick = async function () {
+      var f = { div: d.querySelector('#a_div').value };
+      ['player', 'playerYomi', 'team', 'teamYomi', 'name', 'kana', 'grade', 'email'].forEach(function (k) { f[k] = d.querySelector('#a_' + k).value.trim(); });
+      this.disabled = true;
+      try { cur = await CR.adminPost({ action: 'addEntry', e: cur.event.id, form: f }); CR.toast('追加しました'); d.close(); renderEntries(document.getElementById('tabBody')); }
+      catch (e) { CR.toast(e.message, true); this.disabled = false; }
+    };
+  }
+
+  function downloadCsv(rows) {
+    var head = ['受付番号', '受付日時', '状態', '区分', '部門', 'プレイヤーネーム', 'プレイヤーネーム(ヨミ)', '所属チーム', '所属チーム(ヨミ)', '氏名', '氏名(カナ)', '生年月日', '学年', '得意ジャンル', '引率', 'メールアドレス', '入金', '公開備考', '管理メモ'];
+    var lines = [head].concat(rows.map(function (r) {
+      return [r.no, CR.fmtDateTime(r.at), r.status, r.kubun, r.div, r.player, r.playerYomi, r.team, r.teamYomi, r.name, r.kana, r.birth, r.grade, r.genre, r.escort, r.email, r.paid ? '済' : '', r.publicNote, r.memo];
+    })).map(function (a) { return a.map(function (v) { v = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); });
+    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'choryumon_' + cur.event.id + '_entries.csv';
+    a.click();
+  }
+
+  CR.loginGate(app).then(async function () {
+    app.innerHTML = '<div class="loading">読み込み中…</div>';
+    try {
+      await loadInit();
+      var e = CR.param('e');
+      if (e) openEvent(e); else renderList();
+    } catch (e) { app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div>'; }
+  });
+})();
+</script>
+</body>
+</html>

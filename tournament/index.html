@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳龍門 トーナメント</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="site-head kv small">
+  <a class="logo" href="./"><img src="../assets/img/logo_wht.png" alt="跳龍門"></a>
+  <div class="sub">TOURNAMENT</div>
+</header>
+
+<main class="wrap wide" id="app"><div class="loading">読み込み中…</div></main>
+
+<footer class="foot"><a href="https://skill-hack.com/choryumon/">跳龍門 オフィシャルサイト</a></footer>
+
+<script src="../assets/config.js"></script>
+<script src="../assets/app.js"></script>
+<script src="../assets/bracket.js"></script>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var esc = CR.esc;
+  var id = CR.param('e');
+  var cur = null, sel = CR.param('div'), sig = '';
+
+  async function listEvents() {
+    var d;
+    try { d = await CR.get({ action: 'events' }); } catch (e) { app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div>'; return; }
+    var evs = d.events.filter(function (e) { return e.tour && e.tour.length; });
+    evs.sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+    app.innerHTML = '<h1 class="page-title">トーナメント</h1>' + (evs.length ? evs.map(function (e) {
+      return '<a class="card event-card ' + CR.rc(e) + '" style="display:block;text-decoration:none;margin-bottom:12px" href="?e=' + encodeURIComponent(e.id) + '"><div class="ev-head"><span class="ev-vol">' + CR.volLabel(e) + '</span><span class="muted small">' + esc(e.dateLabel) + '</span></div>' +
+        '<div class="ev-body small">' + e.tour.map(esc).join('　/　') + '</div></a>';
+    }).join('') : '<div class="card center muted">公開中のトーナメントはまだありません。</div>');
+  }
+
+  async function load(first) {
+    var d;
+    try { d = await CR.get({ action: 'tournament', e: id }); } catch (e) {
+      if (first) app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div>';
+      return;
+    }
+    var s = JSON.stringify(d.tournaments.map(function (t) { return [t.div, t.version]; }));
+    if (!first && s === sig) return;
+    sig = s; cur = d;
+    render();
+  }
+
+  function render() {
+    var ev = cur.event, ts = cur.tournaments;
+    document.title = ev.title + ' トーナメント';
+    CR.setRegion(ev);
+    var order = ev.divs.map(function (x) { return x.name; });
+    var idx = function (d) { var i = order.indexOf(d); return i < 0 ? 99 : i; };
+    ts.sort(function (a, b) { return idx(a.div) - idx(b.div); });
+    if (!ts.length) {
+      app.innerHTML = '<h1 class="page-title">' + esc(ev.title) + '<small>トーナメント</small></h1><div class="card center muted">トーナメントはまだ公開されていません。</div>';
+      return;
+    }
+    if (!ts.some(function (t) { return t.div === sel; })) sel = ts[0].div;
+    var t = ts.filter(function (x) { return x.div === sel; })[0];
+    var scroll = app.querySelector('.bk-scroll');
+    var keep = scroll ? [scroll.scrollLeft, scroll.scrollTop] : null;
+    app.innerHTML = '<h1 class="page-title">' + esc(ev.title) + '<small>' + esc(ev.dateLabel) + (ev.venue ? '　' + esc(ev.venue) : '') + '</small></h1>' +
+      '<div class="div-tabs">' + ts.map(function (x) { return '<button data-div="' + esc(x.div) + '" class="' + (x.div === sel ? 'on' : '') + '">' + esc(x.div) + '</button>'; }).join('') + '</div>' +
+      '<div class="btn-row" style="margin-bottom:10px"><button class="btn sm line" id="img">画像で保存</button><span class="small muted" id="info"></span></div>' +
+      '<div class="bk-scroll"><div id="bk"></div></div>' +
+      '<p class="small muted" style="margin-top:8px">自動で最新の結果に更新されます。</p>';
+    app.querySelectorAll('.div-tabs button').forEach(function (b) { b.onclick = function () { sel = b.dataset.div; history.replaceState(null, '', '?e=' + encodeURIComponent(id) + '&div=' + encodeURIComponent(sel)); render(); }; });
+    var c = Bracket.renderHTML(document.getElementById('bk'), t.data, {});
+    var players = Object.keys(t.data.players || {}).length;
+    document.getElementById('info').textContent = players + '名' + (c.champion ? '　優勝：' + ((t.data.players[c.champion] || {}).n || '') : '');
+    if (keep) { var sc = app.querySelector('.bk-scroll'); sc.scrollLeft = keep[0]; sc.scrollTop = keep[1]; }
+    document.getElementById('img').onclick = async function () {
+      this.disabled = true;
+      var imgs = await Bracket.exportImages(t.data, { vol: ev.vol, area: ev.area, dateLabel: ev.dateLabel, venue: ev.venue, div: t.div });
+      Bracket.showImages(imgs, 'choryumon_vol' + ev.vol + '_' + ev.area.replace('/', '') + '_' + t.div);
+      this.disabled = false;
+    };
+  }
+
+  if (!id) { listEvents(); return; }
+  load(true);
+  setInterval(load, 20000);
+})();
+</script>
+</body>
+</html>

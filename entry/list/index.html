@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳龍門 エントリー確認リスト</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
+  .summary .s { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .summary .s b { display: block; font-size: 14px; }
+  .summary .s .n { font-family: var(--serif); font-size: 26px; font-weight: 700; }
+  .summary .s .n small { font-size: 14px; color: var(--mute); font-family: var(--sans); font-weight: 400; }
+  .div-title { margin: 26px 0 10px; display: flex; align-items: baseline; gap: 10px; }
+</style>
+</head>
+<body>
+<header class="site-head kv small">
+  <a class="logo" href="../"><img src="../../assets/img/logo_wht.png" alt="跳龍門"></a>
+</header>
+
+<main class="wrap" id="app"><div class="loading">読み込み中…</div></main>
+
+<footer class="foot"><a href="../">エントリートップへ戻る</a></footer>
+
+<script src="../../assets/config.js"></script>
+<script src="../../assets/app.js"></script>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var esc = CR.esc;
+  var id = CR.param('e');
+
+  async function load(first) {
+    var d;
+    try { d = await CR.get({ action: 'list', e: id }); } catch (e) {
+      if (first) app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div>';
+      return;
+    }
+    var ev = d.event;
+    document.title = ev.title + ' エントリー確認リスト';
+    CR.setRegion(ev);
+    var title = '<h1 class="page-title">' + esc(ev.title) + '<small>エントリー確認リスト</small></h1>';
+    if (d.hidden) {
+      app.innerHTML = title + '<div class="card center">この大会は終了しました。エントリーリストの公開を終了しています。</div>';
+      return;
+    }
+    var counts = d.counts || {};
+    var divNames = ev.divs.map(function (x) { return x.name; });
+    Object.keys(counts).forEach(function (k) { if (divNames.indexOf(k) < 0) divNames.push(k); });
+    var tot = CR.totalStatus(ev, counts);
+    var summary = '<div class="summary">' + (tot.cap ? '<div class="s"><b>全部門の合計</b><span class="n">' + tot.entry + '<small> / ' + tot.cap + '名</small></span>' +
+      (tot.wait ? '<div class="small" style="color:var(--warn)">キャンセル待ち ' + tot.wait + '名</div>' : '') + '</div>' : '') + divNames.map(function (n) {
+      var c = counts[n] || { entry: 0, wait: 0, cap: 0 };
+      return '<div class="s"><b>' + esc(n) + '</b><span class="n">' + c.entry + (c.cap ? '<small> / ' + c.cap + '名</small>' : '<small> 名</small>') + '</span>' +
+        (c.wait ? '<div class="small" style="color:var(--warn)">キャンセル待ち ' + c.wait + '名</div>' : '') + '</div>';
+    }).join('') + '</div>';
+    var lists = divNames.map(function (n) {
+      var rows = d.list.filter(function (r) { return r.div === n; });
+      if (!rows.length) return '';
+      var no = 0, w = 0;
+      return '<h2 class="div-title">' + esc(n) + '<span class="small muted" style="font-family:var(--sans);font-weight:400">' + rows.length + '名</span></h2>' +
+        '<div class="table-wrap"><table class="list"><thead><tr><th class="num">No</th><th>プレイヤーネーム</th><th>所属</th><th>備考</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          var wait = r.kubun === 'キャンセル待ち';
+          var label = wait ? '待' + (++w) : String(++no);
+          return '<tr class="' + (wait ? 'wait' : '') + '"><td class="num">' + label + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.team) + '</td><td>' +
+            (wait ? '<span class="badge wait">キャンセル待ち</span> ' : '') + esc(r.note) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }).join('');
+    app.innerHTML = title +
+      '<div class="card small" style="margin-bottom:18px">STEP 1 エントリーフォームを送信すると、このリストに自動でお名前・所属が反映されます（反映まで最大1分ほどかかることがあります）。<br>' +
+      '「STEP 1 エントリーフォーム」の送信順でお申し込みを受け付けています。定員を超えた分は「キャンセル待ち」となり、キャンセルによる繰り上げは担当者が確認し次第ご連絡します。<br>' +
+      'お名前の表記に誤りがある場合は、跳龍門オフィシャルLINEへご連絡ください。</div>' +
+      summary + (lists || '<div class="card center muted">まだエントリーはありません。</div>') +
+      '<p class="small muted center" style="margin-top:14px">' + CR.fmtDateTime(d.updated) + ' 時点</p>';
+  }
+
+  if (!id) { app.innerHTML = '<div class="alert err">大会が指定されていません。</div>'; return; }
+  load(true);
+  setInterval(load, 60000);
+})();
+</script>
+</body>
+</html>

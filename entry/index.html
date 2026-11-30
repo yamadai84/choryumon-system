@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳龍門 エントリー</title>
+<meta name="description" content="ダブルダッチ 1on1 バトル「跳龍門」のエントリーページ">
+<link rel="icon" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="site-head kv">
+  <a class="logo" href="https://skill-hack.com/choryumon/"><img src="../assets/img/logo_wht.png" alt="跳龍門"></a>
+  <div class="sub">ENTRY</div>
+</header>
+
+<nav class="page-menu" id="pmenu" aria-label="ページ内メニュー"><div class="pm-in"><a class="pm-btn" href="../tournament/">トーナメント表</a><a class="pm-btn" href="#notes">注意事項</a></div></nav>
+
+<main class="wrap">
+  <div id="events"><div class="loading">読み込み中…</div></div>
+
+  <h2 class="section-title" id="notes">注意事項　必ずご一読ください</h2>
+  <div class="card notes">
+    <h3>エントリーの流れ</h3>
+    <ul>
+      <li>「STEP 1 エントリーフォーム」を送信すると、ご入力のメールアドレスに自動送信メールが届きます。必ずご確認ください。</li>
+      <li>続けて「STEP 2 エントリー費用決済」からお支払いを完了させてください。</li>
+      <li>定員を超えた場合は、エントリーフォームを送信した時間順（先着順）でのご案内となり、超えた分は「キャンセル待ち」となります。キャンセル待ちの方は、繰り上げのメールが届くまでお支払いをお待ちください。</li>
+      <li>エントリー内容を間違えた場合は、同じメールアドレス・同じ氏名でもう一度フォームを送信してください。受付順はそのまま引き継がれます。</li>
+    </ul>
+    <h3>メールについて</h3>
+    <ul>
+      <li>当日のご案内は「スキルハック イベント専用窓口」（event@skill-hack.com）からお送りします。受信設定をご確認ください。</li>
+    </ul>
+    <h3>キャンセルについて</h3>
+    <ul>
+      <li>出場の取り消しは必ず跳龍門オフィシャルLINEへご連絡ください。ご連絡がない場合はキャンセル扱いになりません。</li>
+      <li>お支払いがないことによる自動キャンセルはありません。</li>
+      <li>当日お支払い予定の方が、開催当日 0:00 までにご連絡なくキャンセルされた場合は、当日料金を全額ご請求します。</li>
+    </ul>
+    <h3>引率者について</h3>
+    <ul>
+      <li>引率が可能な回では、高校生以下の選手1名につき引率者1名まで同伴できます（大学生以上に限ります）。</li>
+    </ul>
+    <h3>お問い合わせ</h3>
+    <ul>
+      <li>選手・観覧のお問い合わせは <a href="https://line.me/R/ti/p/@329dmiod" target="_blank" rel="noopener">跳龍門オフィシャルLINE</a> へ。</li>
+      <li>最新の開催情報は <a href="https://www.instagram.com/choryumon/" target="_blank" rel="noopener">Instagram</a> でお知らせしています。</li>
+    </ul>
+  </div>
+</main>
+
+<footer class="foot"><a href="https://skill-hack.com/choryumon/">跳龍門 オフィシャルサイト</a>　©THE SKILL HACK</footer>
+
+<script src="../assets/config.js"></script>
+<script src="../assets/app.js"></script>
+<script>
+(async function () {
+  var box = document.getElementById('events');
+  var esc = CR.esc;
+  var area = CR.param('area');
+  var data;
+  try { data = await CR.get({ action: 'events' }); } catch (e) {
+    box.innerHTML = '<div class="alert err">読み込めませんでした。時間をおいて再度お試しください。<br><span class="small">' + esc(e.message) + '</span></div>';
+    return;
+  }
+  // 受付開始・終了の時刻になったら自動で表示を切り替える
+  var offset = new Date(data.now).getTime() - Date.now();
+  var next = Infinity;
+  data.events.forEach(function (ev) {
+    [ev.start, ev.end].forEach(function (t) { if (t) { var ms = new Date(t).getTime() - (Date.now() + offset); if (ms > 0 && ms < next) next = ms; } });
+  });
+  if (next < 2 * 86400000) setTimeout(function () { location.reload(); }, next + 1500);
+  // 開催が終わった回は、トーナメントを公開しているときだけ（トーナメントのボタンのみ）出す
+  var events = data.events.filter(function (ev) { return (ev.state !== 'ended' || (ev.tour && ev.tour.length)) && (!area || ev.area === area); });
+  events.sort(function (a, b) { return (a.date || '9').localeCompare(b.date || '9'); });
+  if (!events.length) {
+    box.innerHTML = '<div class="card center"><p style="margin:0">現在エントリーを受け付けている大会はありません。<br>最新の開催情報は <a href="https://www.instagram.com/choryumon/" target="_blank" rel="noopener">Instagram</a> をご確認ください。</p></div>';
+    return;
+  }
+  // ページ内メニュー：各地区の大会 → 注意事項
+  document.querySelector('#pmenu .pm-in').innerHTML = events.map(function (ev) {
+    return '<a class="pm-btn ' + CR.rc(ev) + '" href="#ev-' + esc(ev.id) + '">' + (ev.region ? '<b>' + esc(ev.region) + '</b>' : '') +
+      esc(ev.area) + '<span class="pm-vol">VOL.' + esc(ev.vol) + '</span></a>';
+  }).join('') + '<a class="pm-btn" href="../tournament/">トーナメント表</a><a class="pm-btn" href="#notes">注意事項</a>';
+  box.innerHTML = events.map(function (ev) {
+    var tourBtn = ev.tour && ev.tour.length ? '<a class="btn line" href="../tournament/?e=' + encodeURIComponent(ev.id) + '">トーナメント表</a>' : '';
+    if (ev.state === 'ended') {
+      return '<section class="card event-card ' + CR.rc(ev) + '" id="ev-' + esc(ev.id) + '">' +
+        '<div class="ev-head"><span class="ev-vol">' + CR.volLabel(ev) + '</span><span class="badge closed">開催終了</span></div>' +
+        '<div class="ev-body"><dl class="ev-meta">' + (ev.dateLabel ? '<dt>開催日</dt><dd>' + esc(ev.dateLabel) + '</dd>' : '') + (ev.venue ? '<dt>会場</dt><dd>' + esc(ev.venue) + '</dd>' : '') + '</dl>' +
+        '<div class="steps">' + tourBtn + '</div></div></section>';
+    }
+    var formUrl = 'form/?e=' + encodeURIComponent(ev.id);
+    var listUrl = 'list/?e=' + encodeURIComponent(ev.id);
+    var step1;
+    if (ev.state === 'open') step1 = '<a class="btn red" href="' + formUrl + '"><span class="step">STEP 1</span>エントリーフォーム</a>';
+    else if (ev.state === 'soon') step1 = '<a class="btn disabled"><span class="step">STEP 1</span>エントリーフォーム（' + esc(ev.startLabel) + ' 受付開始）</a>';
+    else step1 = '<a class="btn disabled"><span class="step">STEP 1</span>エントリーフォーム（受付終了）</a>';
+    var step2 = ev.payUrl
+      ? '<a class="btn" href="' + esc(ev.payUrl) + '" target="_blank" rel="noopener"><span class="step">STEP 2</span>エントリー費用決済</a>'
+      : '<a class="btn disabled"><span class="step">STEP 2</span>エントリー費用決済（準備中）</a>';
+    var list = '<a class="btn line" href="' + listUrl + '">エントリー確認リスト</a>';
+    var tot = CR.totalStatus(ev, ev.counts);
+    var totalRow = tot.cap ? '<li class="total"><span class="dname">全部門の合計</span><span class="meter' + (tot.full ? ' full' : '') + '"><i style="width:' + tot.pct + '%"></i></span>' +
+      '<span class="dcount">' + tot.entry + ' / ' + tot.cap + '名' + (tot.full ? ' <span class="badge wait">キャンセル待ちで受付</span>' : '') + '</span></li>' : '';
+    var divs = totalRow + ev.divs.map(function (d) {
+      var s = CR.divStatus(d, ev.counts && ev.counts[d.name]);
+      var right = s.cap ? s.entry + ' / ' + s.cap + '名' : s.entry + '名';
+      var tag = s.full && !tot.full ? ' <span class="badge wait">キャンセル待ちで受付</span>' : '';
+      return '<li><span class="dname">' + esc(d.name) + '</span>' +
+        (s.cap ? '<span class="meter' + (s.full ? ' full' : '') + '"><i style="width:' + s.pct + '%"></i></span>' : '') +
+        '<span class="dcount">' + right + tag + '</span></li>';
+    }).join('');
+    return '<section class="card event-card ' + CR.rc(ev) + '" id="ev-' + esc(ev.id) + '">' +
+      '<div class="ev-head"><span class="ev-vol">' + CR.volLabel(ev) + '</span><span class="badge ' + ev.state + '">' + CR.STATE_LABEL[ev.state] + '</span></div>' +
+      '<div class="ev-body"><dl class="ev-meta">' +
+      (ev.dateLabel ? '<dt>開催日</dt><dd>' + esc(ev.dateLabel) + '</dd>' : '') +
+      (ev.venue ? '<dt>会場</dt><dd>' + esc(ev.venue) + '</dd>' : '') +
+      '<dt>受付期間</dt><dd>' + esc(ev.startLabel) + ' 〜 ' + esc(ev.endLabel) + '</dd>' +
+      (ev.fee ? '<dt>エントリー費</dt><dd>' + esc(ev.fee) + '</dd>' : '') +
+      '</dl>' +
+      '<ul class="divs">' + divs + '</ul>' +
+      (ev.notice ? '<p class="small pre" style="margin:0 0 14px">' + esc(ev.notice) + '</p>' : '') +
+      '<div class="steps">' + step1 + step2 + list + tourBtn + '</div></div></section>';
+  }).join('');
+})();
+</script>
+</body>
+</html>

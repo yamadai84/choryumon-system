@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳龍門 トーナメント管理</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar .sep { width: 1px; height: 26px; background: var(--line); }
+  .saved { font-size: 13px; color: var(--mute); margin-left: auto; }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--rc); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chip { border: 1px solid var(--ink); background: #fff; border-radius: 3px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  .chip.sel { background: #fff0c2; outline: 2px solid #e0a400; }
+  .hint { font-size: 13px; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--rc); padding: 8px 12px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="admin-bar"><span class="title">跳龍門 トーナメント管理</span><a href="../../admin/" class="small">エントリー管理へ</a><button class="btn xs line" id="logout">ログアウト</button></div>
+<main class="wrap wide" id="app"><div class="loading">読み込み中…</div></main>
+
+<script src="../../assets/config.js"></script>
+<script src="../../assets/app.js"></script>
+<script src="../../assets/bracket.js"></script>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var esc = CR.esc;
+  var evId = CR.param('e');
+  var ev, tours = {}, entries = [], sel = CR.param('div'), swapMode = false, swapSel = null, chipSel = null, saving = Promise.resolve();
+  document.getElementById('logout').onclick = function () { CR.setPw(''); location.reload(); };
+
+  function siteBase() { return CR.root(); }
+
+  async function pickEvent() {
+    var d = await CR.adminPost({ action: 'adminInit' });
+    app.innerHTML = '<h1 class="page-title">大会を選ぶ</h1>' + d.events.map(function (e) {
+      return '<a class="card event-card ' + CR.rc(e) + '" style="display:block;text-decoration:none;margin-bottom:10px" href="?e=' + encodeURIComponent(e.id) + '"><div class="ev-head"><span class="ev-vol">' + CR.volLabel(e) + '</span><span class="muted small">' + esc(e.dateLabel) + '</span>' +
+        (e.public ? '' : '<span class="badge off">非公開</span>') + '</div></a>';
+    }).join('');
+  }
+
+  async function load() {
+    var a = await CR.adminPost({ action: 'tournaments', e: evId });
+    var b = await CR.adminPost({ action: 'entries', e: evId });
+    ev = a.event;
+    tours = {};
+    a.tournaments.forEach(function (t) { tours[t.div] = t; });
+    entries = b.entries;
+    render();
+  }
+
+  function divNames() {
+    var n = ev.divs.map(function (d) { return d.name; });
+    Object.keys(tours).forEach(function (k) { if (n.indexOf(k) < 0) n.push(k); });
+    return n;
+  }
+
+  function eligible(div, paidOnly) {
+    return entries.filter(function (e) { return e.div === div && e.status === '有効' && e.kubun === '出場' && (!paidOnly || e.paid); })
+      .sort(function (a, b) { return (a.at || '').localeCompare(b.at || ''); });
+  }
+
+  function toPlayer(e) { return { id: e.id, n: e.player, y: e.playerYomi, t: e.team, ty: e.teamYomi }; }
+
+  function render() {
+    document.title = 'トーナメント管理｜' + ev.title;
+    CR.setRegion(ev);
+    var names = divNames();
+    if (!sel || names.indexOf(sel) < 0) sel = names[0];
+    var t = tours[sel];
+    var mcUrl = siteBase() + 'tournament/mc/?k=' + encodeURIComponent(ev.mcKey);
+    var pubUrl = siteBase() + 'tournament/?e=' + encodeURIComponent(ev.id);
+    var html = '<h1 class="page-title">' + esc(ev.title) + '<small>' + esc(ev.dateLabel) + '</small></h1>' +
+      '<div class="card small" style="margin-bottom:14px"><div class="grid2">' +
+      '<div><b>選手が見る画面</b>（公開にした部門だけ表示）<div class="copy-line"><input type="text" readonly value="' + esc(pubUrl) + '"><button class="btn xs" data-copy="' + esc(pubUrl) + '">コピー</button><a class="btn xs line" href="' + esc(pubUrl) + '" target="_blank">開く</a></div></div>' +
+      '<div><b>MC用の画面</b>（パスワード不要・URLを知っている人だけ）<div class="copy-line"><input type="text" readonly value="' + esc(mcUrl) + '"><button class="btn xs" data-copy="' + esc(mcUrl) + '">コピー</button><a class="btn xs line" href="' + esc(mcUrl) + '" target="_blank">開く</a></div></div>' +
+      '</div></div>' +
+      '<div class="div-tabs">' + names.map(function (n) {
+        var tt = tours[n];
+        return '<button data-div="' + esc(n) + '" class="' + (n === sel ? 'on' : '') + '">' + esc(n) + (tt ? (tt.published ? '　●公開中' : '　○非公開') : '　未作成') + '</button>';
+      }).join('') + '</div><div id="panel"></div>';
+    app.innerHTML = html;
+    app.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { CR.copy(b.dataset.copy); }; });
+    app.querySelectorAll('.div-tabs button').forEach(function (b) {
+      b.onclick = function () { sel = b.dataset.div; swapMode = false; swapSel = null; chipSel = null; history.replaceState(null, '', '?e=' + encodeURIComponent(evId) + '&div=' + encodeURIComponent(sel)); render(); };
+    });
+    if (t && t.data && t.data.size) renderBracket(t); else renderCreate();
+  }
+
+  function renderCreate(again) {
+    var panel = document.getElementById('panel');
+    var all = eligible(sel, false), paid = eligible(sel, true);
+    panel.innerHTML = '<div class="card">' +
+      '<h2 style="margin-bottom:8px">' + esc(sel) + ' のトーナメントを' + (again ? '作り直す' : '作成') + '</h2>' +
+      '<p class="small" style="margin:0 0 12px">エントリーのうち「出場」（キャンセル待ち・取消を除く）の選手で、組み合わせをランダムに決めます。人数が2のべき乗に足りない分は不戦勝（シード）になります。</p>' +
+      '<p style="margin:0 0 10px">対象：<b id="cnt">' + all.length + '</b>名（うち入金済み ' + paid.length + '名）</p>' +
+      '<label class="switch" style="margin-right:16px"><input type="checkbox" id="paidOnly">入金済みの選手だけ</label>' +
+      '<label class="switch"><input type="checkbox" id="avoid" checked>同じ所属どうしを1回戦でなるべく当てない</label>' +
+      '<div class="btn-row" style="margin-top:16px"><button class="btn red sm" id="gen">組み合わせを作る</button>' + (again ? '<button class="btn line sm" id="cancel">やめる</button>' : '') + '</div>' +
+      (again ? '<p class="small red" style="margin:10px 0 0">作り直すと、今の組み合わせと入力済みの結果は消えます。</p>' : '') + '</div>';
+    panel.querySelector('#paidOnly').onchange = function () { panel.querySelector('#cnt').textContent = eligible(sel, this.checked).length; };
+    if (again) panel.querySelector('#cancel').onclick = render;
+    panel.querySelector('#gen').onclick = async function () {
+      var list = eligible(sel, panel.querySelector('#paidOnly').checked).map(toPlayer);
+      if (list.length < 2) { CR.toast('選手が2名以上必要です', true); return; }
+      var data = Bracket.generate(list, { avoidSameTeam: panel.querySelector('#avoid').checked });
+      var t = tours[sel] || { div: sel, published: false, version: 0 };
+      t.data = data;
+      tours[sel] = t;
+      await save(t);
+      render();
+      if (data.sameTeam) CR.toast('同じ所属どうしの1回戦が ' + data.sameTeam + ' 試合あります（入れ替えで調整できます）');
+    };
+  }
+
+  function unplaced(t) {
+    var inSeats = {};
+    t.data.seats.forEach(function (s) { if (s) inSeats[s] = true; });
+    var fromEntries = eligible(sel, false).filter(function (e) { return !inSeats[e.id]; }).map(toPlayer);
+    var extra = Object.keys(t.data.players).filter(function (id) { return !inSeats[id] && !fromEntries.some(function (p) { return p.id === id; }); })
+      .map(function (id) { var p = t.data.players[id]; return { id: id, n: p.n, y: p.y, t: p.t, ty: p.ty }; });
+    return fromEntries.concat(extra);
+  }
+
+  function renderBracket(t) {
+    var panel = document.getElementById('panel');
+    var c = Bracket.compute(t.data);
+    var un = swapMode ? unplaced(t) : [];
+    var cm = Bracket.currentMatches(c);
+    var P = t.data.players;
+    panel.innerHTML = '<div class="toolbar">' +
+      '<label class="switch"><input type="checkbox" id="pub"' + (t.published ? ' checked' : '') + '>選手画面に公開</label><span class="sep"></span>' +
+      '<button class="btn sm ' + (swapMode ? 'red' : 'line') + '" id="swap">' + (swapMode ? '入れ替えを終える' : '組み合わせを入れ替える') + '</button>' +
+      '<button class="btn sm line" id="refresh">選手名を最新にする</button>' +
+      '<button class="btn sm line" id="regen">作り直す</button>' +
+      '<button class="btn sm" id="img">画像を書き出す（1080×1350）</button>' +
+      '<span class="saved" id="saved">' + (t.updated ? '保存済み ' + CR.fmtDateTime(t.updated) : '') + '</span></div>' +
+      (swapMode
+        ? '<div class="hint">1回戦の枠を2つ順にクリックすると入れ替わります。下の「未配置」の選手を選んでから枠をクリックすると、その枠に入ります。' +
+          (swapSel !== null ? '<button class="btn xs line" id="clearSeat" style="margin-left:8px">選んだ枠を空きにする</button>' : '') + '</div>' +
+          '<div class="small"><b>未配置の選手</b>（キャンセル待ちから繰り上がった人・後から追加した人など）</div><div class="chips">' +
+          (un.length ? un.map(function (p) { return '<button class="chip' + (chipSel === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '">' + esc(p.n) + (p.t ? ' <span class="muted">' + esc(p.t) + '</span>' : '') + '</button>'; }).join('') : '<span class="small muted">なし</span>') + '</div>'
+        : '<div class="hint">勝った選手の枠をクリックすると勝ち上がります（もう一度クリックで取り消し）。' +
+          (cm.now ? '　次の対戦：<b>' + esc((P[cm.now.a] || {}).n) + '</b> vs <b>' + esc((P[cm.now.b] || {}).n) + '</b>（' + Bracket.roundName(cm.now.r, c.R) + '）' : (c.champion ? '　優勝：<b>' + esc((P[c.champion] || {}).n) + '</b>' : '')) + '</div>') +
+      '<div class="bk-scroll"><div id="bk"></div></div>';
+
+    Bracket.renderHTML(document.getElementById('bk'), t.data, {
+      editable: true, swapMode: swapMode, swapSel: swapSel,
+      onClick: function (x) {
+        if (swapMode) return onSwap(t, x.k);
+        if (!x.match || !x.pid) return;
+        Bracket.setWinner(t.data, x.match.r, x.match.i, x.pid);
+        renderBracket(t);
+        save(t);
+      }
+    });
+
+    panel.querySelector('#pub').onchange = function () { t.published = this.checked; save(t, true).then(render); };
+    panel.querySelector('#swap').onclick = function () { swapMode = !swapMode; swapSel = null; chipSel = null; renderBracket(t); };
+    panel.querySelector('#regen').onclick = function () { renderCreate(true); };
+    panel.querySelector('#refresh').onclick = function () {
+      var n = 0;
+      entries.forEach(function (e) {
+        var p = t.data.players[e.id];
+        if (!p) return;
+        var np = { n: e.player, y: e.playerYomi, t: e.team, ty: e.teamYomi };
+        if (JSON.stringify(p) !== JSON.stringify(np)) { t.data.players[e.id] = np; n++; }
+      });
+      if (!n) { CR.toast('変更はありません'); return; }
+      renderBracket(t); save(t); CR.toast(n + '名の表記を更新しました');
+    };
+    panel.querySelector('#img').onclick = async function () {
+      this.disabled = true;
+      try {
+        var imgs = await Bracket.exportImages(t.data, { vol: ev.vol, area: ev.area, dateLabel: ev.dateLabel, venue: ev.venue, div: sel, region: ev.region });
+        Bracket.showImages(imgs, 'choryumon_vol' + ev.vol + '_' + ev.area.replace('/', '') + '_' + sel);
+      } finally { this.disabled = false; }
+    };
+    panel.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { chipSel = chipSel === b.dataset.id ? null : b.dataset.id; swapSel = null; renderBracket(t); }; });
+    var cs = panel.querySelector('#clearSeat');
+    if (cs) cs.onclick = function () {
+      t.data.seats[swapSel] = null; swapSel = null; Bracket.clean(t.data); renderBracket(t); save(t);
+    };
+  }
+
+  function onSwap(t, k) {
+    var seats = t.data.seats;
+    if (chipSel) {
+      var e = entries.filter(function (x) { return x.id === chipSel; })[0];
+      if (e) t.data.players[e.id] = { n: e.player, y: e.playerYomi, t: e.team, ty: e.teamYomi };
+      seats[k] = chipSel; chipSel = null;
+    } else if (swapSel === null) { swapSel = k; renderBracket(t); return; }
+    else if (swapSel === k) { swapSel = null; renderBracket(t); return; }
+    else { var tmp = seats[k]; seats[k] = seats[swapSel]; seats[swapSel] = tmp; swapSel = null; }
+    Bracket.clean(t.data);
+    renderBracket(t);
+    save(t);
+  }
+
+  function save(t, pubOnly) {
+    saving = saving.then(async function () {
+      var el = document.getElementById('saved');
+      if (el) el.textContent = '保存中…';
+      try {
+        var r = await CR.adminPost({ action: 'saveTournament', e: evId, div: t.div || sel, data: t.data, published: !!t.published, version: t.version });
+        if (r.conflict) {
+          CR.toast('ほかの端末で更新されていたため、最新の状態を読み込みました', true);
+          await load();
+          return;
+        }
+        t.version = r.version; t.updated = new Date().toISOString(); t.div = t.div || sel;
+        el = document.getElementById('saved');
+        if (el) el.textContent = '保存済み ' + CR.fmtDateTime(t.updated);
+      } catch (e) {
+        CR.toast('保存できませんでした：' + e.message, true);
+        el = document.getElementById('saved');
+        if (el) el.textContent = '未保存（' + e.message + '）';
+      }
+    });
+    return saving;
+  }
+
+  CR.loginGate(app).then(async function () {
+    app.innerHTML = '<div class="loading">読み込み中…</div>';
+    try { if (evId) await load(); else await pickEvent(); } catch (e) { app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div>'; }
+  });
+})();
+</script>
+</body>
+</html>

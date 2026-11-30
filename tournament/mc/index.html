@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳龍門 MC</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../../assets/img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+  .mc-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .mc-top h1 { font-size: 20px; margin-right: auto; }
+  .vs-card { background: var(--card); border: 2px solid var(--rc); overflow: hidden; border-radius: var(--radius); margin-bottom: 14px; }
+  .vs-card .vs-head { background: var(--rc); color: var(--rc-on); padding: 6px 14px; font-weight: 700; display: flex; gap: 10px; align-items: center; }
+  .vs-card .vs-head .tag { background: var(--ink); color: #fff; padding: 1px 8px; border-radius: 2px; font-size: 13px; }
+  .vs-card.next { border-width: 1px; border-color: var(--line); }
+  .vs-card.next .vs-head { background: var(--paper-2); color: var(--ink); }
+  .vs-card.next .vs-head .tag { background: #8f95a5; }
+  .vs-body { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 14px; }
+  .vs-p { text-align: center; min-width: 0; }
+  .vs-p .y { font-size: 30px; font-weight: 900; color: var(--rc-dk); line-height: 1.25; letter-spacing: .04em; word-break: break-all; }
+  .vs-p .n { font-size: 20px; font-weight: 700; word-break: break-all; }
+  .vs-p .t { font-size: 15px; color: var(--sumi); }
+  .vs-p .t small { display: block; color: var(--rc-dk); font-size: 15px; font-weight: 700; }
+  .vs-mid { font-family: var(--serif); font-size: 22px; font-weight: 700; color: var(--mute); }
+  .vs-card.next .vs-p .y { font-size: 22px; }
+  .vs-card.next .vs-p .n { font-size: 16px; }
+  .vs-card.next .vs-p .t, .vs-card.next .vs-p .t small { font-size: 13px; }
+  .champ-card { background: var(--rc); color: var(--rc-on); text-align: center; padding: 18px; border-radius: var(--radius); border: 3px solid var(--rc-dk); margin-bottom: 14px; }
+  .champ-card .y { opacity: .85; font-size: 28px; font-weight: 900; }
+  .champ-card .n { font-size: 22px; font-weight: 700; }
+  .order { margin-top: 18px; }
+  .order table td { font-size: 14px; }
+  .order .yy { color: var(--rc-dk); font-weight: 700; }
+  @media (max-width: 600px) { .vs-p .y { font-size: 22px; } .vs-p .n { font-size: 16px; } }
+</style>
+</head>
+<body>
+<main class="wrap wide" id="app" style="padding-top:16px"><div class="loading">読み込み中…</div></main>
+
+<script src="../../assets/config.js"></script>
+<script src="../../assets/app.js"></script>
+<script src="../../assets/bracket.js"></script>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var esc = CR.esc;
+  var key = CR.param('k');
+  var cur = null, sel = '', sig = '', showOrder = false;
+  try { sel = sessionStorage.getItem('mc-div-' + key) || ''; } catch (e) {}
+
+  async function load(first) {
+    var d;
+    try { d = await CR.get({ action: 'mc', k: key }); } catch (e) {
+      if (first) app.innerHTML = '<div class="alert err">' + esc(e.message) + '</div>';
+      return;
+    }
+    var s = JSON.stringify(d.tournaments.map(function (t) { return [t.div, t.version]; }));
+    if (!first && s === sig) return;
+    sig = s; cur = d;
+    render();
+  }
+
+  function person(p, cls) {
+    if (!p) return '<div class="vs-p ' + (cls || '') + '"><div class="n muted">未定</div></div>';
+    var team = p.t ? '<div class="t">' + (p.ty && p.ty !== p.t ? '<small>' + esc(p.ty) + '</small>' : '') + esc(p.t) + '</div>' : '';
+    return '<div class="vs-p"><div class="y">' + esc(p.y || p.n) + '</div><div class="n">' + esc(p.n) + '</div>' + team + '</div>';
+  }
+
+  function vsCard(m, c, P, label, cls) {
+    if (!m) return '';
+    return '<div class="vs-card ' + (cls || '') + '"><div class="vs-head"><span class="tag">' + label + '</span>' + Bracket.roundName(m.r, c.R) + '</div>' +
+      '<div class="vs-body">' + person(P[m.a]) + '<div class="vs-mid">VS</div>' + person(P[m.b]) + '</div></div>';
+  }
+
+  function render() {
+    var ev = cur.event, ts = cur.tournaments;
+    document.title = 'MC｜' + ev.title;
+    CR.setRegion(ev);
+    var order = ev.divs.map(function (x) { return x.name; });
+    var idx = function (d) { var i = order.indexOf(d); return i < 0 ? 99 : i; };
+    ts.sort(function (a, b) { return idx(a.div) - idx(b.div); });
+    if (!ts.length) {
+      app.innerHTML = '<div class="mc-top"><h1>' + esc(ev.title) + '　MC用</h1></div><div class="card center muted">トーナメントはまだ作成されていません。自動で更新されます。</div>';
+      return;
+    }
+    if (!ts.some(function (t) { return t.div === sel; })) sel = ts[0].div;
+    var t = ts.filter(function (x) { return x.div === sel; })[0];
+    var P = t.data.players || {};
+    var c = Bracket.compute(t.data);
+    var cm = Bracket.currentMatches(c);
+    var scroll = app.querySelector('.bk-scroll');
+    var keep = scroll ? [scroll.scrollLeft, scroll.scrollTop] : null;
+    var top = c.champion
+      ? '<div class="champ-card"><div class="small" style="letter-spacing:.3em">優勝</div><div class="y">' + esc((P[c.champion] || {}).y || '') + '</div><div class="n">' + esc((P[c.champion] || {}).n || '') + '</div></div>'
+      : vsCard(cm.now, c, P, 'NOW', '') + vsCard(cm.next, c, P, 'NEXT', 'next');
+    var list = Bracket.playOrder(c).map(function (m, i) {
+      var a = P[m.a], b = P[m.b];
+      var nm = function (p, pid) { return p ? '<span class="yy">' + esc(p.y || p.n) + '</span><br>' + esc(p.n) + (p.t ? ' <span class="muted small">' + esc(p.t) + '</span>' : '') : '<span class="muted">未定</span>'; };
+      var res = m.decided ? (m.w === m.a ? '◀ 勝' : '勝 ▶') : '';
+      return '<tr class="' + (m.decided ? 'off' : '') + '"><td class="num">' + (i + 1) + '</td><td class="nowrap">' + Bracket.roundName(m.r, c.R) + '</td><td>' + nm(a, m.a) + '</td><td class="center nowrap">' + res + '</td><td>' + nm(b, m.b) + '</td></tr>';
+    }).join('');
+    app.innerHTML = '<div class="mc-top"><h1>' + esc(ev.title) + '　MC用</h1><span class="small muted">結果は自動で更新されます</span></div>' +
+      '<div class="div-tabs">' + ts.map(function (x) { return '<button data-div="' + esc(x.div) + '" class="' + (x.div === sel ? 'on' : '') + '">' + esc(x.div) + (x.published ? '' : '（非公開）') + '</button>'; }).join('') + '</div>' +
+      top +
+      '<div class="tabs" style="margin-top:6px"><button data-v="bk" class="' + (showOrder ? '' : 'on') + '">トーナメント表</button><button data-v="order" class="' + (showOrder ? 'on' : '') + '">対戦順リスト</button></div>' +
+      (showOrder
+        ? '<div class="table-wrap order"><table class="list"><thead><tr><th class="num">#</th><th>ラウンド</th><th>選手</th><th></th><th>選手</th></tr></thead><tbody>' + list + '</tbody></table></div>'
+        : '<div class="bk-scroll"><div id="bk"></div></div>');
+    app.querySelectorAll('.div-tabs button').forEach(function (b) {
+      b.onclick = function () { sel = b.dataset.div; try { sessionStorage.setItem('mc-div-' + key, sel); } catch (e) {} render(); };
+    });
+    app.querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () { showOrder = b.dataset.v === 'order'; render(); }; });
+    if (!showOrder) {
+      Bracket.renderHTML(document.getElementById('bk'), t.data, { mc: true });
+      if (keep) { var sc = app.querySelector('.bk-scroll'); sc.scrollLeft = keep[0]; sc.scrollTop = keep[1]; }
+    }
+  }
+
+  if (!key) { app.innerHTML = '<div class="alert err">URLが正しくありません。運営から共有されたURLを開いてください。</div>'; return; }
+  load(true);
+  setInterval(load, 8000);
+})();
+</script>
+</body>
+</html>
