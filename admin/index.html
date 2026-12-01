@@ -219,7 +219,7 @@
         '<div class="copy-line"><input type="text" readonly value="' + esc(url) + '"><button class="btn xs" data-copy="' + esc(url) + '">コピー</button><a class="btn xs line" target="_blank" href="' + esc(url) + '">開く</a></div>';
     };
     body.innerHTML = '<div class="card url-list">' +
-      line('エントリーページ（全大会）', b + 'entry/', 'エリアを絞るときは ?area=東京 のように付けます。') +
+      line('エントリーページ（全大会）', b + 'entry/', 'エリアを絞るときは ?area=関東 のように付けます。') +
       line('この回のエントリーフォーム', b + 'entry/form/?e=' + encodeURIComponent(ev.id)) +
       line('この回のエントリー確認リスト', b + 'entry/list/?e=' + encodeURIComponent(ev.id)) +
       line('トーナメント（選手・観客用）', b + 'tournament/?e=' + encodeURIComponent(ev.id)) +
