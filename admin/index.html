@@ -73,6 +73,8 @@
       '<a class="btn sm line" href="' + esc(init.sheetUrl) + '" target="_blank" rel="noopener">管理スプレッドシートを開く</a>' +
       '<button class="btn sm line" id="publish">スプシの設定をサイトに反映</button>' +
       '<span class="small muted">最終反映：' + (init.publishedAt ? CR.fmtDateTime(init.publishedAt) : '—') + '</span></div>' +
+      (init.areaSheets && Object.keys(init.areaSheets).length ? '<div class="btn-row" style="margin:-4px 0 14px"><span class="small muted">エリアのスプシ：</span>' +
+        init.areas.filter(function (a) { return init.areaSheets[a] && (!areaFilter || a === areaFilter); }).map(function (a) { return '<a class="btn xs line" href="' + esc(init.areaSheets[a]) + '" target="_blank" rel="noopener">' + esc(a) + '</a>'; }).join('') + '</div>' : '') +
       (evs.length ? '<div class="table-wrap"><table class="list ev-table"><thead><tr><th>大会</th><th>開催日</th><th>受付期間</th><th>状態</th><th>エントリー</th><th>決済URL</th></tr></thead><tbody>' +
         evs.map(function (e) {
           var tt = CR.totalStatus(e, e.counts);
@@ -274,7 +276,7 @@
           (canNotify ? (r.notified ? ' <span class="small muted">通知済</span>' : ' <button class="btn xs red notify">繰り上げ通知</button>') : '') + '</td></tr>';
       }).join('') : '<tr><td colspan="10" class="center muted">該当するエントリーはありません</td></tr>') +
       '</tbody></table></div>' +
-      '<p class="small muted" style="margin-top:8px">スプレッドシートの「' + esc(cur.sheet) + '」タブを直接直しても反映されます。状態を「取消」にすると、次の順番のキャンセル待ちが自動で「出場」に繰り上がります。</p>';
+      '<p class="small muted" style="margin-top:8px">' + (cur.sheetUrl ? '<a href="' + esc(cur.sheetUrl) + '" target="_blank" rel="noopener">' + esc(cur.sheet) + '</a>' : esc(cur.sheet)) + '（エリアのスプレッドシート）の「エントリー」タブを直接直しても反映されます。状態を「取消」にすると、次の順番のキャンセル待ちが自動で「出場」に繰り上がります。</p>';
 
     body.querySelector('#fDiv').onchange = function () { filt.div = this.value; renderEntries(body); };
     body.querySelector('#fK').onchange = function () { filt.kubun = this.value; renderEntries(body); };
@@ -286,7 +288,7 @@
     body.querySelector('#add').onclick = function () { addDialog(); };
     body.querySelector('#rec').onclick = async function () {
       this.disabled = true;
-      try { var r = await CR.adminPost({ action: 'reception', e: ev.id }); CR.toast('スプレッドシートに「' + r.sheet + '」タブを作成しました'); } catch (e) { CR.toast(e.message, true); }
+      try { var r = await CR.adminPost({ action: 'reception', e: ev.id }); CR.toast('「' + (r.book || 'スプレッドシート') + '」に「' + r.sheet + '」タブを作成しました'); if (r.url) window.open(r.url, '_blank', 'noopener'); } catch (e) { CR.toast(e.message, true); }
       this.disabled = false;
     };
     body.querySelectorAll('tr[data-id]').forEach(function (tr) {
