@@ -79,7 +79,15 @@
       '「STEP 1 エントリーフォーム」の送信順でお申し込みを受け付けています。定員を超えた分は「キャンセル待ち」となり、キャンセルによる繰り上げは担当者が確認し次第ご連絡します。<br>' +
       'お名前の表記に誤りがある場合は、跳龍門オフィシャルLINEへご連絡ください。</div>' +
       summary + (lists || '<div class="card center muted">まだエントリーはありません。</div>') +
-      '<p class="small muted center" style="margin-top:14px">' + CR.fmtDateTime(d.updated) + ' 時点</p>';
+      '<p class="small muted center" style="margin-top:14px">' + CR.fmtDateTime(d.updated) + ' 時点</p>' +
+      '<div class="steps" style="margin-top:22px">' + entryBtn(ev) + '</div>';
+  }
+
+  // 一番下の「この回にエントリーする」ボタン（受付前・受付終了は押せない表示）
+  function entryBtn(ev) {
+    if (ev.state === 'open') return '<a class="btn red" href="../form/?e=' + encodeURIComponent(ev.id) + '">この回にエントリーする</a>';
+    if (ev.state === 'soon') return '<a class="btn disabled">この回にエントリーする（' + esc(ev.startLabel) + ' 受付開始）</a>';
+    return '<a class="btn disabled">この回のエントリー受付は終了しました</a>';
   }
 
   if (!id) { app.innerHTML = '<div class="alert err">大会が指定されていません。</div>'; return; }
