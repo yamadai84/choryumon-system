@@ -180,7 +180,7 @@
     panel.querySelector('#img').onclick = async function () {
       this.disabled = true;
       try {
-        var imgs = await Bracket.exportImages(t.data, { vol: ev.vol, area: ev.area, dateLabel: ev.dateLabel, venue: ev.venue, div: sel, region: ev.region });
+        var imgs = await Bracket.exportImages(t.data, { vol: ev.vol, area: ev.place || ev.area, dateLabel: ev.dateLabel, venue: ev.venue, div: sel, region: ev.region });
         Bracket.showImages(imgs, 'choryumon_vol' + ev.vol + '_' + ev.area.replace('/', '') + '_' + sel);
       } finally { this.disabled = false; }
     };

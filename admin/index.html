@@ -80,7 +80,7 @@
         evs.map(function (e) {
           var tt = CR.totalStatus(e, e.counts);
           var cnt = (tt.cap ? '合計 ' + tt.entry + '/' + tt.cap + (tt.wait ? '＋待' + tt.wait : '') + '<br>' : '') + e.divs.map(function (d) { var c = (e.counts || {})[d.name] || { entry: 0, wait: 0 }; return esc(d.name) + ' ' + c.entry + (d.cap ? '/' + d.cap : '') + (c.wait ? '＋待' + c.wait : ''); }).join('<br>');
-          return '<tr data-id="' + esc(e.id) + '"><td><b>VOL.' + esc(e.vol) + '｜' + esc(e.area) + '</b>' + (e.public ? (e.reflected ? '' : ' <span class="badge wait">未反映</span>') : ' <span class="badge off">非公開</span>') + '<br><span class="small muted">' + esc(e.id) + '</span></td>' +
+          return '<tr data-id="' + esc(e.id) + '"><td><b>VOL.' + esc(e.vol) + '｜' + esc(e.area) + (e.place && e.place !== e.area ? '（in ' + esc(e.place) + '）' : '') + '</b>' + (e.public ? (e.reflected ? '' : ' <span class="badge wait">未反映</span>') : ' <span class="badge off">非公開</span>') + '<br><span class="small muted">' + esc(e.id) + '</span></td>' +
             '<td class="nowrap">' + esc(e.dateLabel) + '</td><td class="small">' + esc(e.startLabel) + '<br>〜 ' + esc(e.endLabel) + '</td>' +
             '<td><span class="badge ' + e.state + '">' + CR.STATE_LABEL[e.state] + '</span></td><td class="small nowrap">' + cnt + '</td><td>' + (e.payUrl ? '<span class="badge in">設定済</span>' : '<span class="badge wait">未設定</span>') + '</td></tr>';
         }).join('') + '</tbody></table></div>'
@@ -106,6 +106,7 @@
       '<form class="card" id="evf">' + copyOpts +
       '<div class="grid2"><div class="form-row"><label>VOL<span class="req">必須</span></label><input type="number" id="vol" min="1" value="' + esc(src.vol) + '" placeholder="21"></div>' +
       '<div class="form-row"><label>エリア<span class="req">必須</span></label><select id="area">' + init.areas.map(function (a) { return '<option' + (a === src.area ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div class="form-row"><label>開催地（タイトルの「in ○○」）</label><input type="text" id="place" value="' + esc(src.place && src.place !== src.area ? src.place : '') + '" placeholder="例：東京（空欄ならエリア名）"><p class="help">エリアは管理の単位（どのスプシに入るか・色）、開催地はサイトや画像のタイトルに出る地名です。例：エリア＝関東、開催地＝東京 →「VOL.21 in 東京」</p></div>' +
       '<div class="grid2"><div class="form-row"><label>開催日</label><input type="date" id="date" value="' + toDateInput(src.date) + '"><p class="help">開催日の翌日0時でエントリー確認リストが非表示になります。</p></div>' +
       '<div class="form-row"><label>会場</label><input type="text" id="venue" value="' + esc(src.venue || '') + '"></div></div>' +
       '<div class="grid2"><div class="form-row"><label>受付開始<span class="req">必須</span></label><input type="datetime-local" id="start" value="' + toLocalInput(src.start) + '"></div>' +
@@ -157,6 +158,7 @@
       syncCap();
       if (!target.querySelector('#vol').value) target.querySelector('#vol').value = Number(s.vol) + 1;
       target.querySelector('#area').value = s.area;
+      target.querySelector('#place').value = s.place && s.place !== s.area ? s.place : '';
     };
     target.querySelector('#evf').onsubmit = async function (e) {
       e.preventDefault();
@@ -167,7 +169,7 @@
         return n ? n + (c ? '=' + c : '') + (no ? '|' + no : '') : '';
       }).filter(String).join('\n');
       var body = {
-        id: ev ? ev.id : '', vol: q('vol'), area: q('area'), date: q('date').replace(/-/g, '/'), venue: q('venue'),
+        id: ev ? ev.id : '', vol: q('vol'), area: q('area'), place: q('place'), date: q('date').replace(/-/g, '/'), venue: q('venue'),
         start: fromLocalInput(q('start')), end: fromLocalInput(q('end')), divsText: divsText, totalCap: capMode === 'total' ? q('totalCap') : '', payUrl: q('payUrl'), fee: q('fee'),
         payDeadline: q('payDeadline'), escort: target.querySelector('input[name=escort]:checked').value === '1', notice: q('notice'),
         public: target.querySelector('#public').checked

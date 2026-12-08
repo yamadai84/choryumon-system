@@ -82,7 +82,7 @@
     if (keep) { var sc = app.querySelector('.bk-scroll'); sc.scrollLeft = keep[0]; sc.scrollTop = keep[1]; }
     document.getElementById('img').onclick = async function () {
       this.disabled = true;
-      var imgs = await Bracket.exportImages(t.data, { vol: ev.vol, area: ev.area, dateLabel: ev.dateLabel, venue: ev.venue, div: t.div });
+      var imgs = await Bracket.exportImages(t.data, { vol: ev.vol, area: ev.place || ev.area, dateLabel: ev.dateLabel, venue: ev.venue, div: t.div });
       Bracket.showImages(imgs, 'choryumon_vol' + ev.vol + '_' + ev.area.replace('/', '') + '_' + t.div);
       this.disabled = false;
     };

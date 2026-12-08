@@ -85,7 +85,7 @@
   // ページ内メニュー：各地区の大会 → 注意事項
   document.querySelector('#pmenu .pm-in').innerHTML = events.map(function (ev) {
     return '<a class="pm-btn ' + CR.rc(ev) + '" href="#ev-' + esc(ev.id) + '">' + (ev.region ? '<b>' + esc(ev.region) + '</b>' : '') +
-      esc(ev.area) + '<span class="pm-vol">VOL.' + esc(ev.vol) + '</span></a>';
+      esc(ev.place || ev.area) + '<span class="pm-vol">VOL.' + esc(ev.vol) + '</span></a>';
   }).join('') + '<a class="pm-btn" href="../tournament/">トーナメント表</a><a class="pm-btn" href="#notes">注意事項</a>';
   box.innerHTML = events.map(function (ev) {
     var tourBtn = ev.tour && ev.tour.length ? '<a class="btn line" href="../tournament/?e=' + encodeURIComponent(ev.id) + '">トーナメント表</a>' : '';

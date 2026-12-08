@@ -91,7 +91,7 @@
 
   var STATE_LABEL = { open: '受付中', soon: '受付前', closed: '受付終了', ended: '開催終了' };
 
-  function volLabel(ev) { return (ev.region ? '<span class="rg-chip">' + esc(ev.region) + '</span>' : '') + 'VOL.' + esc(ev.vol) + '<span class="bar">｜</span>' + esc(ev.area); }
+  function volLabel(ev) { return (ev.region ? '<span class="rg-chip">' + esc(ev.region) + '</span>' : '') + 'VOL.' + esc(ev.vol) + '<span class="bar">｜</span>' + esc(ev.place || ev.area); }
 
   // 地方の色：EAST＝青 / CENTRAL＝緑 / WEST＝紫 / SOUTH＝赤 / NORTH＝黄
   var REGION_COLORS = {
