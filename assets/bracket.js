@@ -278,41 +278,32 @@
     var ctx = cv.getContext('2d');
     var c = compute(data);
     var R = c.R, P = data.players || {};
+    var divTitle = /部門$/.test(meta.div) ? meta.div : meta.div + '部門';
     var allText = '跳龍門VOLin｜優勝決勝トーナメント部門ブロック0123456789.' + [meta.area, meta.div, meta.venue, meta.dateLabel, meta.block].join('') +
       Object.keys(P).map(function (k) { return P[k].n + P[k].t; }).join('');
-    var imgs = await Promise.all([loadImg(base + 'assets/img/logo_blk.png'), loadImg(base + 'assets/img/ryu.png'), ensureFonts(allText)]);
-    var logo = imgs[0], ryu = imgs[1];
+    var imgs = await Promise.all([loadImg(base + 'assets/img/logo_blk.png'), loadImg(base + 'assets/img/story_bg_' + String(meta.region || 'east').toLowerCase() + '.jpg'), ensureFonts(allText)]);
+    var logo = imgs[0], bgImg = imgs[1];
     var RC = (window.CR && CR.REGION_COLORS && CR.REGION_COLORS[meta.region]) ||
       { main: '#e23a3f', dark: '#c0262c', top: '#c9d3fa', mid: '#eef0f8', on: '#fff' };
 
-    // 背景（インスタ投稿と同じく、上が地方の色・下に向かって白）
-    var bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, RC.top); bg.addColorStop(0.3, RC.mid); bg.addColorStop(0.62, '#ffffff'); bg.addColorStop(1, '#ffffff');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    if (ryu) {
-      ctx.save(); ctx.globalAlpha = 0.06;
-      var rh = 880, rw = rh * ryu.width / ryu.height;
-      ctx.drawImage(ryu, (W - rw) / 2, 360, rw, rh);
-      ctx.restore();
-    }
-    // 下の帯
-    ctx.fillStyle = RC.main; ctx.fillRect(0, H - 14, W, 14);
+    // 背景：地方の色の和柄（ストーリー用 1080×1920 の下側 4:5 がもとの絵柄）
+    ctx.fillStyle = RC.top; ctx.fillRect(0, 0, W, H);
+    if (bgImg) ctx.drawImage(bgImg, 0, bgImg.height - bgImg.width * H / W, bgImg.width, bgImg.width * H / W, 0, 0, W, H);
     // 見出し
-    var y0 = 34;
+    var y0 = 30;
     if (logo) { var lh = 150, lw = lh * logo.width / logo.height; ctx.drawImage(logo, (W - lw) / 2, y0, lw, lh); }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#1f2433';
-    var line1 = 'VOL.' + meta.vol + '　' + meta.area + (meta.dateLabel ? '　' + meta.dateLabel.replace(/\(.\)$/, '').replace(/^(\d{4})\//, '$1.').replace(/\//g, '.') : '');
-    fitText(ctx, line1, W - 120, 32, '700', SERIF);
-    ctx.fillText(line1, W / 2, y0 + 196);
-    var line2 = meta.div + (meta.block ? '　' + meta.block : '') + '　トーナメント';
-    fitText(ctx, line2, W - 120, 50, '900', SANS);
-    ctx.fillStyle = RC.dark;
-    ctx.fillText(line2, W / 2, y0 + 258);
-    // 細い罫
-    ctx.fillStyle = RC.main; ctx.fillRect(W / 2 - 60, y0 + 278, 120, 4);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    var head = function (text, y, size, weight, color) {
+      ctx.fillStyle = color; fitText(ctx, text, W - 120, size, weight, SANS); ctx.fillText(text, W / 2, y);
+    };
+    var date = (meta.dateLabel || '').replace(/\(.\)$/, '').replace(/\//g, '.');
+    head('VOL.' + meta.vol + ' in ' + meta.area, y0 + 190, 28, '700', '#111');
+    head([date, meta.venue].filter(Boolean).join('　'), y0 + 228, 28, '700', '#111');
+    head(divTitle, y0 + 302, 64, '900', RC.dark);
+    head('トーナメント' + (meta.block ? '　' + meta.block : ''), y0 + 346, 30, '900', RC.dark);
 
     // トーナメント
-    var top = 350, bottom = H - 56;
+    var top = 400, bottom = H - 40;
     var half = Math.max(1, data.size / 2);
     var pitch = (bottom - top) / half;
     var bh = Math.min(70, pitch * 0.8);
@@ -329,15 +320,17 @@
     function line(pts, win, side) {
       ctx.beginPath();
       pts.forEach(function (p, i) { var px = side ? W - p[0] : p[0]; if (i) ctx.lineTo(px, p[1]); else ctx.moveTo(px, p[1]); });
-      ctx.strokeStyle = win ? RED : INK;
-      ctx.lineWidth = win ? 5 : 1.6;
       ctx.lineCap = 'square';
+      ctx.strokeStyle = casing ? '#fff' : win ? RED : INK;
+      ctx.lineWidth = casing ? 11 : win ? 5 : 2;
       ctx.stroke();
     }
 
     var sides = data.size >= 2 ? [0, 1] : [0];
-    // 線：まず通常線、その上に勝ち線
-    [false, true].forEach(function (pass) {
+    // 線：通常線 → 勝ち線の白い縁取り（背景と同系色なので） → 勝ち線
+    var casing = false;
+    [false, true, true].forEach(function (pass, step) {
+      casing = step === 1;
       for (var r = 0; r < R - 1; r++) {
         var ms = c.matches[r], halfN = ms.length / 2;
         ms.forEach(function (m) {
@@ -432,10 +425,6 @@
     }
     ctx.font = '700 18px ' + SERIF; ctx.fillStyle = '#1f2433'; ctx.textBaseline = 'alphabetic';
     if (R >= 1) ctx.fillText(meta.block ? meta.block + '決勝' : '決　勝', W / 2, yMid2 + 30);
-
-    // フッター
-    ctx.font = '400 17px ' + SANS; ctx.fillStyle = '#5a6072'; ctx.textAlign = 'center';
-    if (meta.venue) ctx.fillText(meta.venue, W / 2, H - 22);
     return cv;
   }
 
