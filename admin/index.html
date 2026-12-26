@@ -127,6 +127,7 @@
     function divRow(d) {
       var r = document.createElement('div');
       r.className = 'div-row';
+      if (ev && d.name) r.dataset.orig = d.name; // 名前を変えたら、エントリー済みの選手の部門も一緒に変える
       r.innerHTML = '<input type="text" class="dn" placeholder="部門名（例：OPEN）" value="' + esc(d.name || '') + '"><input type="number" class="dc" min="0" placeholder="定員" value="' + (d.cap || '') + '"><input type="text" class="dno" placeholder="補足（例：条件付き：…）" value="' + esc(d.note || '') + '"><button type="button" title="削除">×</button>';
       r.querySelector('button').onclick = function () { r.remove(); };
       divBox.appendChild(r);
@@ -139,6 +140,7 @@
       divBox.querySelectorAll('.dc').forEach(function (x) { x.hidden = mode === 'total'; });
       divBox.querySelectorAll('.div-row').forEach(function (r) { r.style.gridTemplateColumns = mode === 'total' ? '1.2fr 2fr 36px' : ''; });
       target.querySelector('#divHelp').textContent = mode === 'total' ? '部門名と補足（任意）を入れます。' : '部門ごとの定員を入れます。空欄の部門は上限なし。';
+      if (ev) target.querySelector('#divHelp').textContent += '名前を変えて保存すると、エントリー済みの選手の部門も自動で変わります。2つの部門を同じ名前にすると1つにまとまります。';
     }
     target.querySelectorAll('input[name=capMode]').forEach(function (r) { r.onchange = syncCap; });
     syncCap();
@@ -168,7 +170,11 @@
         var n = r.querySelector('.dn').value.trim(), c = capMode === 'total' ? '' : r.querySelector('.dc').value.trim(), no = r.querySelector('.dno').value.trim();
         return n ? n + (c ? '=' + c : '') + (no ? '|' + no : '') : '';
       }).filter(String).join('\n');
+      var renames = Array.prototype.map.call(divBox.querySelectorAll('.div-row'), function (r) {
+        return { from: r.dataset.orig || '', to: r.querySelector('.dn').value.trim() };
+      }).filter(function (m) { return m.from && m.to && m.from !== m.to; });
       var body = {
+        renames: renames,
         id: ev ? ev.id : '', vol: q('vol'), area: q('area'), place: q('place'), date: q('date').replace(/-/g, '/'), venue: q('venue'),
         start: fromLocalInput(q('start')), end: fromLocalInput(q('end')), divsText: divsText, totalCap: capMode === 'total' ? q('totalCap') : '', payUrl: q('payUrl'), fee: q('fee'),
         payDeadline: q('payDeadline'), escort: target.querySelector('input[name=escort]:checked').value === '1', notice: q('notice'),
@@ -178,7 +184,7 @@
       btn.disabled = true;
       try {
         var r = await CR.adminPost({ action: 'saveEvent', event: body });
-        CR.toast('保存しました');
+        CR.toast('保存しました' + (r.moved ? '（選手 ' + r.moved + '名の部門も変更）' : ''));
         await loadInit();
         openEvent(r.id, isNew ? 'urls' : 'settings');
       } catch (err) {
@@ -252,7 +258,13 @@
     var divs = ev.divs.map(function (d) { return d.name; });
     Object.keys(counts).forEach(function (k) { if (divs.indexOf(k) < 0) divs.push(k); });
     var tt = CR.totalStatus(ev, counts);
-    body.innerHTML = '<div class="counts">' + (tt.cap ? '<div class="s">全部門の合計　<b>' + tt.entry + '</b> / ' + tt.cap + '名' + (tt.wait ? '　<span style="color:var(--warn)">待 ' + tt.wait + '</span>' : '') + '</div>' : '') + divs.map(function (n) {
+    // 大会の設定にない部門のまま残っている選手（部門名をスプシで変えた・部門を消したとき）
+    var stray = Object.keys(counts).filter(function (k) { return counts[k].entry + counts[k].wait > 0 && !ev.divs.some(function (d) { return d.name === k; }); });
+    body.innerHTML = stray.map(function (k) {
+      var guess = ev.divs.filter(function (d) { return k && (d.name.indexOf(k) >= 0 || k.indexOf(d.name) >= 0); })[0];
+      return '<div class="alert warn stray" data-from="' + esc(k) + '" style="margin-bottom:12px">「' + esc(k || '（部門なし）') + '」の選手が <b>' + (counts[k].entry + counts[k].wait) + '名</b> いますが、大会の設定にこの部門がありません。<div class="btn-row" style="margin-top:8px;align-items:center"><select style="width:auto"><option value="">変更先の部門</option>' +
+        ev.divs.map(function (d) { return '<option' + (guess && guess.name === d.name ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select><button class="btn xs red">に全員変更する</button></div></div>';
+    }).join('') + '<div class="counts">' + (tt.cap ? '<div class="s">全部門の合計　<b>' + tt.entry + '</b> / ' + tt.cap + '名' + (tt.wait ? '　<span style="color:var(--warn)">待 ' + tt.wait + '</span>' : '') + '</div>' : '') + divs.map(function (n) {
       var c = counts[n] || { entry: 0, wait: 0, cap: 0 };
       var paid = rows.filter(function (r) { return r.div === n && r.status === '有効' && r.kubun === '出場' && r.paid; }).length;
       return '<div class="s">' + esc(n) + '　<b>' + c.entry + '</b>' + (c.cap ? ' / ' + c.cap : '') + '名' + (c.wait ? '　<span style="color:var(--warn)">待 ' + c.wait + '</span>' : '') + '<br><span class="small muted">入金済 ' + paid + '名</span></div>';
@@ -281,6 +293,19 @@
       '</tbody></table></div>' +
       '<p class="small muted" style="margin-top:8px">' + (cur.sheetUrl ? '<a href="' + esc(cur.sheetUrl) + '" target="_blank" rel="noopener">' + esc(cur.sheet) + '</a>' : esc(cur.sheet)) + '（エリアのスプレッドシート）の「エントリー」タブを直接直しても反映されます。状態を「取消」にすると、次の順番のキャンセル待ちが自動で「出場」に繰り上がります。</p>';
 
+    body.querySelectorAll('.stray').forEach(function (box) {
+      box.querySelector('button').onclick = async function () {
+        var to = box.querySelector('select').value;
+        if (!to) { CR.toast('変更先の部門を選んでください', true); return; }
+        this.disabled = true;
+        try {
+          cur = await CR.adminPost({ action: 'moveDiv', e: ev.id, from: box.dataset.from, to: to });
+          filt.div = '';
+          CR.toast(cur.moved + '名を「' + to + '」に変更しました');
+          renderEntries(body);
+        } catch (e) { CR.toast(e.message, true); this.disabled = false; }
+      };
+    });
     body.querySelector('#fDiv').onchange = function () { filt.div = this.value; renderEntries(body); };
     body.querySelector('#fK').onchange = function () { filt.kubun = this.value; renderEntries(body); };
     body.querySelector('#fOff').onchange = function () { filt.showOff = this.checked; renderEntries(body); };
